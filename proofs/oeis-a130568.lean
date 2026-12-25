@@ -1,4 +1,5 @@
 import OMAStatements.S_oeis_a130568
+-- Original proof by @xor2k (PR #167045). Shortened by @GTXFerrari.
 
 /-!
 Banks and Shparlinski (arXiv:0708.1015, Lemma 3.2) express Beatty membership
@@ -107,11 +108,6 @@ private lemma sum_primeMass (N : ℕ) :
   unfold Chebyshev.theta primeMass
   rw [sum_filter, Nat.floor_natCast]
   rw [show Icc 1 N = Ioc 0 N by ext; simp; omega]
-
-private lemma pm_le (n : ℕ) : primeMass n ≤ vonMangoldt n := by
-  by_cases hn : n.Prime
-  · simp [primeMass, hn, vonMangoldt_apply_prime hn]
-  · simp [primeMass, hn, vonMangoldt_nonneg]
 
 private def z : ℂ := e β
 
@@ -448,99 +444,27 @@ private lemma weightedLogSum_divisor (N : ℕ) :
 
 private def powerWeight (n : ℕ) : ℝ := (vonMangoldt n - primeMass n) / (n : ℝ)
 
-private lemma powerWeight_nonneg (n : ℕ) : 0 ≤ powerWeight n :=
-  div_nonneg (sub_nonneg.mpr (pm_le n)) (Nat.cast_nonneg n)
-
 private lemma powerWeight_prime {p : ℕ} (hp : p.Prime) : powerWeight p = 0 := by
   simp [powerWeight, primeMass, hp, vonMangoldt_apply_prime hp]
 
-private lemma summable_log_div_sq : Summable (fun n : ℕ => Real.log n / (n : ℝ) ^ 2) := by
-  have hg := (Real.summable_one_div_nat_rpow (p := 3 / 2)).mpr (by norm_num)
-  refine Summable.of_nonneg_of_le (fun n => by positivity) (fun n => ?_) (hg.mul_left 2)
-  rcases n.eq_zero_or_pos with rfl | hn
-  · simp
-  have hnR : (0 : ℝ) < n := by exact_mod_cast hn
-  have hprod : (n : ℝ) ^ (1 / 2 : ℝ) * (n : ℝ) ^ (3 / 2 : ℝ) = (n : ℝ) ^ 2 := by
-    rw [← Real.rpow_add hnR]
-    norm_num
-  calc
-    _ ≤ ((n : ℝ) ^ (1 / 2 : ℝ) / (1 / 2)) / (n : ℝ) ^ 2 :=
-      div_le_div_of_nonneg_right (Real.log_le_rpow_div hnR.le (by norm_num)) (by positivity)
-    _ = _ := by rw [← hprod]; field_simp
-
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/edb3fa0da8128ded385d549264aa50002e93a249/proofs/mo-216198.lean#L217-L223 (via LTS Wiki)
+-- Modulo one, the nonprime residue-class series counts all higher prime powers.
 private lemma summable_powerWeight : Summable powerWeight := by
-  let P := {p : ℕ // p.Prime}
-  let g (x : P × ℕ) : ℕ := (x.1 : ℕ) ^ (x.2 + 2)
-  have hg : Function.Injective g := by
-    rintro ⟨p, i⟩ ⟨q, j⟩ h
-    obtain ⟨hp, hi⟩ := p.property.pow_inj' q.property (by omega : i + 2 ≠ 0)
-      (by omega : j + 2 ≠ 0) h
-    exact Prod.ext (Subtype.ext hp) (by omega)
-  have hzero : ∀ n ∉ Set.range g, powerWeight n = 0 := by
-    intro n hn
-    by_cases hp : n.Prime
-    · exact powerWeight_prime hp
-    by_cases hpow : IsPrimePow n
-    · obtain ⟨p, k, hp', hk, rfl⟩ := hpow
-      have hk₂ : 2 ≤ k := by
-        by_contra! h
-        have : k = 1 := by omega
-        exact hp (by simpa [this] using hp'.nat_prime)
-      exact (hn ⟨(⟨p, hp'.nat_prime⟩, k - 2), by simp [g, Nat.sub_add_cancel hk₂]⟩).elim
-    · simp [powerWeight, primeMass, hp, vonMangoldt_eq_zero_iff.mpr hpow]
-  refine (hg.summable_iff hzero).mp ?_
-  let f (p : P) := Real.log (p : ℕ) / ((p : ℕ) : ℝ) ^ 2
-  have hf : Summable f := summable_log_div_sq.comp_injective Subtype.val_injective
-  have hh : Summable (fun k : ℕ => (1 / 2 : ℝ) ^ k) :=
-    summable_geometric_of_lt_one (by norm_num) (by norm_num)
-  have hdom : Summable (fun x : P × ℕ => f x.1 * (1 / 2 : ℝ) ^ x.2) := by
-    refine (summable_prod_of_nonneg (fun x => by dsimp [f]; positivity)).mpr
-      ⟨fun p => hh.mul_left (f p), ?_⟩
-    simp only [tsum_mul_left]
-    exact hf.mul_right _
-  refine Summable.of_nonneg_of_le (fun x => powerWeight_nonneg (g x)) (fun x => ?_) hdom
-  rcases x with ⟨p, k⟩
-  have hnp : ¬ Nat.Prime (g (p, k)) := by
-    intro hp
-    have he : (p : ℕ) ^ (k + 2) = (g (p, k)) ^ 1 := by simp [g]
-    have hh := p.property.pow_inj' hp (by omega : k + 2 ≠ 0) (by decide : 1 ≠ 0) he
-    omega
-  change powerWeight (g (p, k)) ≤ f p * (1 / 2 : ℝ) ^ k
-  rw [powerWeight, primeMass, if_neg hnp, sub_zero]
-  change vonMangoldt ((p : ℕ) ^ (k + 2)) / ↑((p : ℕ) ^ (k + 2)) ≤ _
-  rw [vonMangoldt_apply_pow (by omega), vonMangoldt_apply_prime p.property, Nat.cast_pow]
-  have hpR : (2 : ℝ) ≤ (p : ℕ) := by exact_mod_cast p.property.two_le
-  have hcast : 0 < ((p : ℕ) : ℝ) := by linarith
-  calc
-    _ = f p * (1 / ((p : ℕ) : ℝ)) ^ k := by unfold f; rw [pow_add, div_pow, one_pow]; ring
-    _ ≤ _ := by
-      apply mul_le_mul_of_nonneg_left _ (by unfold f; positivity)
-      exact pow_le_pow_left₀ (by positivity) ((one_div_le_one_div hcast (by norm_num)).mpr hpR) k
+  refine (vonMangoldt.summable_residueClass_non_primes_div (0 : ZMod 1)).congr fun n => ?_
+  by_cases h : n.Prime
+  · simp [h, powerWeight_prime h]
+  · simp [powerWeight, primeMass, h, vonMangoldt.residueClass, Subsingleton.elim (n : ZMod 1) 0]
 
 private lemma powerWeight_tail {ε : ℝ} (hε : 0 < ε) (K : ℕ) :
     ∃ M ≥ K, ∀ N, (∑ d ∈ Ioc M N, powerWeight d) ≤ ε := by
-  have hsmall : ∀ᶠ L : ℕ in atTop, (∑' i : ℕ, powerWeight (i + L)) < ε :=
-    (tendsto_sum_nat_add powerWeight).eventually (gt_mem_nhds hε)
-  obtain ⟨L, hL, hLε⟩ := ((eventually_ge_atTop (K + 1)).and hsmall).exists
-  let M := L - 1
-  have hML : M + 1 = L := by dsimp [M]; omega
-  refine ⟨M, by dsimp [M]; omega, fun N => ?_⟩
-  have hs : Summable (fun i : ℕ => powerWeight (i + L)) :=
-    (summable_nat_add_iff L).mpr summable_powerWeight
-  calc
-    ∑ d ∈ Ioc M N, powerWeight d = ∑ i ∈ range (N - M), powerWeight (i + L) := by
-      symm
-      refine sum_bij (fun i _ => i + L) ?_ ?_ ?_ (fun _ _ => rfl)
-      · intro i hi
-        have := mem_range.mp hi
-        exact mem_Ioc.mpr ⟨by omega, by omega⟩
-      · intro a _ b _ he
-        omega
-      · intro d hd
-        have := mem_Ioc.mp hd
-        exact ⟨d - L, mem_range.mpr (by omega), by omega⟩
-    _ ≤ ∑' i : ℕ, powerWeight (i + L) := hs.sum_le_tsum _ (fun i _ => powerWeight_nonneg _)
-    _ ≤ ε := hLε.le
+  obtain ⟨s, hs⟩ := summable_iff_vanishing_norm.mp summable_powerWeight ε hε
+  refine ⟨max K (s.sup id), le_max_left _ _, fun N => ?_⟩
+  refine (le_abs_self _).trans ?_
+  rw [← Real.norm_eq_abs]
+  apply le_of_lt
+  apply hs
+  exact disjoint_left.mpr fun d hd hds =>
+    (mem_Ioc.mp hd).1.not_ge ((le_sup (f := id) hds).trans (le_max_right _ _))
 
 private lemma log_small {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ N : ℕ in atTop, Real.log N ≤ ε * (N : ℝ) := by
