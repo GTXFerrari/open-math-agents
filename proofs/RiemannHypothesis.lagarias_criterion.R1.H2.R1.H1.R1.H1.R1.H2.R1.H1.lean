@@ -1,6 +1,9 @@
 import OMAReductions.R_RiemannHypothesis_lagarias_criterion_R1_H2_R1_H1_R1_H1_R1_H2_R1
 import Mathlib
 
+-- Original proof by @ignacio-rocco, shortened by @GTXFerrari.
+-- Source: https://github.com/lefttosolve2/open-math-agents/pull/36617
+
 /-!
 # Mertens' Third Theorem for the Truncated Prime-Power Harmonic Sum
 
@@ -16,11 +19,11 @@ letting `F(x) = ∑_{p ≤ x} ∑_{k=1}^{⌊log_p x⌋} p^{-k} / k`, we have
    there exists a real limit `L` with `F(y) - log (log y) → L` as `y → ∞`.
 4. Identify `L = γ` by evaluating `G(δ) + log δ` as `δ → 0⁺`, where
    `G(δ) = ∑'_{n} c(n) * n^{-δ}`:
-   - By the Euler product for `riemannZeta` and `log_riemannZeta_add_log_sub_isLittleO_ofReal`,
+   - By `log_riemannZeta_eq` and `log_riemannZeta_add_log_sub_isLittleO_ofReal`,
      `G(δ) + log δ → 0`.
    - By Abel summation and the substitution `u = δ * log t`,
      `G(δ) + log δ → L + ∫_{0}^{∞} log u * exp (-u) du = L - γ`,
-     where the Gamma-derivative integral is evaluated via `Real.hasDerivAt_Gamma_one`.
+     where the Gamma-derivative integral is evaluated via `Complex.hasDerivAt_Gamma_one`.
 -/
 
 namespace OMA.MertensThirdProof
@@ -532,50 +535,6 @@ private lemma exists_limit_F_sub_log_log :
 
 /- ### Step 4A: Gamma derivative integral `∫_{0}^{∞} log u * exp (-u) du = -γ` -/
 
-private lemma integrableOn_log_mul_exp_neg :
-    IntegrableOn (fun u : ℝ => Real.exp (-u) * Real.log u) (Ioi 0) := by
-  have hbound : IntegrableOn (fun u : ℝ =>
-      4 * (Real.exp (-u) * u ^ ((1 / 4 : ℝ) - 1)) +
-        Real.exp (-u) * u ^ ((5 / 2 : ℝ) - 1)) (Ioi 0) :=
-    ((Real.GammaIntegral_convergent (by norm_num : (0 : ℝ) < 1 / 4)).const_mul 4).add
-      (Real.GammaIntegral_convergent (by norm_num : (0 : ℝ) < 5 / 2))
-  refine hbound.mono' ?_ ?_
-  · exact ((Real.continuous_exp.comp continuous_neg).measurable.mul
-      Real.measurable_log).aestronglyMeasurable
-  · filter_upwards [ae_restrict_mem measurableSet_Ioi] with u hu
-    have hu_pos : 0 < u := hu
-    rw [Real.norm_eq_abs, abs_mul, abs_of_pos (Real.exp_pos (-u))]
-    by_cases h1 : u ≤ 1
-    · have hlog_neg : Real.log u ≤ 0 := Real.log_nonpos hu_pos.le h1
-      have habs : |Real.log u| = Real.log (u⁻¹) := by
-        rw [abs_of_nonpos hlog_neg, Real.log_inv]
-      have hle : Real.log (u⁻¹) ≤ 4 * u ^ (-(1 / 4 : ℝ)) := by
-        have h := Real.log_le_rpow_div (ε := (1 / 4 : ℝ)) (inv_nonneg.mpr hu_pos.le) (by norm_num)
-        rw [Real.inv_rpow hu_pos.le, ← Real.rpow_neg hu_pos.le] at h
-        linarith
-      have hrpow_le : u ^ (-(1 / 4 : ℝ)) ≤ u ^ ((1 / 4 : ℝ) - 1) :=
-        Real.rpow_le_rpow_of_exponent_ge hu_pos h1 (by norm_num)
-      have hterm2 : 0 ≤ Real.exp (-u) * u ^ ((5 / 2 : ℝ) - 1) := by positivity
-      calc Real.exp (-u) * |Real.log u|
-          ≤ Real.exp (-u) * (4 * u ^ ((1 / 4 : ℝ) - 1)) := by
-            rw [habs]
-            exact mul_le_mul_of_nonneg_left (hle.trans (by linarith)) (Real.exp_pos _).le
-        _ ≤ 4 * (Real.exp (-u) * u ^ ((1 / 4 : ℝ) - 1)) +
-              Real.exp (-u) * u ^ ((5 / 2 : ℝ) - 1) := by linarith
-    · push Not at h1
-      have habs : |Real.log u| = Real.log u := abs_of_pos (Real.log_pos h1)
-      have hle : Real.log u ≤ u := (Real.log_le_sub_one_of_pos hu_pos).trans (by linarith)
-      have hpow : u ≤ u ^ ((5 / 2 : ℝ) - 1) := by
-        calc u = u ^ (1 : ℝ) := (Real.rpow_one u).symm
-          _ ≤ u ^ ((5 / 2 : ℝ) - 1) := Real.rpow_le_rpow_of_exponent_le h1.le (by norm_num)
-      have hterm1 : 0 ≤ 4 * (Real.exp (-u) * u ^ ((1 / 4 : ℝ) - 1)) := by positivity
-      calc Real.exp (-u) * |Real.log u|
-          ≤ Real.exp (-u) * u ^ ((5 / 2 : ℝ) - 1) := by
-            rw [habs]
-            exact mul_le_mul_of_nonneg_left (hle.trans hpow) (Real.exp_pos _).le
-        _ ≤ 4 * (Real.exp (-u) * u ^ ((1 / 4 : ℝ) - 1)) +
-              Real.exp (-u) * u ^ ((5 / 2 : ℝ) - 1) := by linarith
-
 private lemma integral_exp_neg_mul_log_eq_neg_gamma :
     ∫ u in Ioi (0 : ℝ), Real.exp (-u) * Real.log u = -Real.eulerMascheroniConstant := by
   have h := ((Complex.hasDerivAt_GammaIntegral (s := 1) (by norm_num)).congr_of_eventuallyEq
@@ -588,135 +547,41 @@ private lemma integral_exp_neg_mul_log_eq_neg_gamma :
   push_cast
   simpa [mul_comm] using h
 
-/- ### Step 4B: Dirichlet series `G(δ)` via Euler product and zeta asymptotics -/
+private lemma integrableOn_log_mul_exp_neg :
+    IntegrableOn (fun u : ℝ => Real.exp (-u) * Real.log u) (Ioi 0) := by
+  by_contra h
+  have he := integral_exp_neg_mul_log_eq_neg_gamma
+  rw [integral_undef h] at he
+  linarith [Real.one_half_lt_eulerMascheroniConstant]
+
+/- ### Step 4B: Dirichlet series `G(δ)` via log zeta and zeta asymptotics -/
 
 private noncomputable def G (δ : ℝ) : ℝ :=
   ∑' n : ℕ, c n * (n : ℝ) ^ (-δ)
 
-private lemma summable_neg_log_one_sub_prime {δ : ℝ} (hδ : 0 < δ) :
-    Summable (fun p : Nat.Primes => -Real.log (1 - (p : ℝ) ^ (-(1 + δ)))) := by
-  have hnat : Summable (fun n : ℕ => 2 * (1 / (n : ℝ) ^ (1 + δ))) :=
-    ((Real.summable_one_div_nat_rpow (p := 1 + δ)).mpr (by linarith)).mul_left 2
-  have hpr : Summable (fun p : Nat.Primes => 2 * (1 / ((p : ℕ) : ℝ) ^ (1 + δ))) :=
-    hnat.subtype _
-  refine Summable.of_nonneg_of_le (fun p => ?_) (fun p => ?_) hpr
-  · have hp1 : (1 : ℝ) < (p : ℕ) := by exact_mod_cast p.prop.one_lt
-    have hr_pos : 0 < ((p : ℕ) : ℝ) ^ (-(1 + δ)) := Real.rpow_pos_of_pos (by linarith) _
-    have hr_lt : ((p : ℕ) : ℝ) ^ (-(1 + δ)) < 1 :=
-      Real.rpow_lt_one_of_one_lt_of_neg hp1 (by linarith)
-    exact neg_nonneg.mpr (Real.log_nonpos (by linarith) (by linarith))
-  · have hp2 : (2 : ℝ) ≤ (p : ℕ) := by exact_mod_cast p.prop.two_le
-    have hr_pos : 0 < ((p : ℕ) : ℝ) ^ (-(1 + δ)) := Real.rpow_pos_of_pos (by linarith) _
-    have hr_le : ((p : ℕ) : ℝ) ^ (-(1 + δ)) ≤ 1 / 2 := by
-      calc ((p : ℕ) : ℝ) ^ (-(1 + δ))
-          ≤ (2 : ℝ) ^ (-(1 + δ)) :=
-            Real.rpow_le_rpow_of_nonpos (by norm_num) hp2 (by linarith)
-        _ ≤ (2 : ℝ) ^ (-1 : ℝ) :=
-            Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
-        _ = 1 / 2 := by norm_num
-    have hlog : -Real.log (1 - ((p : ℕ) : ℝ) ^ (-(1 + δ))) ≤
-        2 * ((p : ℕ) : ℝ) ^ (-(1 + δ)) := by
-      rw [← Real.log_inv]
-      have h := Real.log_le_sub_one_of_pos (inv_pos.mpr (by linarith : 0 < 1 - ((p : ℕ) : ℝ) ^ (-(1 + δ))))
-      have hinv : (1 - ((p : ℕ) : ℝ) ^ (-(1 + δ)))⁻¹ - 1 ≤ 2 * ((p : ℕ) : ℝ) ^ (-(1 + δ)) := by
-        rw [inv_eq_one_div, div_sub_one (by linarith : 1 - ((p : ℕ) : ℝ) ^ (-(1 + δ)) ≠ 0)]
-        have hnum : 1 - (1 - ((p : ℕ) : ℝ) ^ (-(1 + δ))) = ((p : ℕ) : ℝ) ^ (-(1 + δ)) := by ring
-        rw [hnum, div_le_iff₀ (by linarith : 0 < 1 - ((p : ℕ) : ℝ) ^ (-(1 + δ)))]
-        nlinarith
-      linarith
-    refine hlog.trans_eq ?_
-    rw [Real.rpow_neg (by linarith), ← one_div]
+private lemma c_mul_rpow (n : ℕ) (δ : ℝ) :
+    c n * (n : ℝ) ^ (-δ) = Λ n / ((n : ℝ) ^ (1 + δ) * Real.log n) := by
+  by_cases h : n = 0
+  · simp [h, c]
+  rw [c, Real.rpow_add (by positivity), Real.rpow_one, Real.rpow_neg (by positivity)]
+  simp only [div_eq_mul_inv, mul_inv_rev]
+  ring
 
 private lemma summable_c_mul_rpow {δ : ℝ} (hδ : 0 < δ) :
-    Summable (fun n : ℕ => c n * (n : ℝ) ^ (-δ)) ∧
-      G δ = ∑' p : Nat.Primes, -Real.log (1 - (p : ℝ) ^ (-(1 + δ))) := by
-  let g : Nat.Primes × ℕ → ℝ := fun pk =>
-    (((pk.1 : ℕ) : ℝ) ^ (-(1 + δ))) ^ (pk.2 + 1) / ((pk.2 : ℝ) + 1)
-  have hg_nonneg : 0 ≤ g := fun pk => by
-    dsimp only [g]
-    have hp_pos : (0 : ℝ) < (pk.1 : ℕ) := by exact_mod_cast pk.1.prop.pos
-    positivity
-  have hg_inner : ∀ p : Nat.Primes,
-      HasSum (fun k : ℕ => g (p, k)) (-Real.log (1 - ((p : ℕ) : ℝ) ^ (-(1 + δ)))) := by
-    intro p
-    have hp1 : (1 : ℝ) < (p : ℕ) := by exact_mod_cast p.prop.one_lt
-    have hr_pos : 0 < ((p : ℕ) : ℝ) ^ (-(1 + δ)) := Real.rpow_pos_of_pos (by linarith) _
-    have hr_lt : ((p : ℕ) : ℝ) ^ (-(1 + δ)) < 1 :=
-      Real.rpow_lt_one_of_one_lt_of_neg hp1 (by linarith)
-    have hhs := Real.hasSum_pow_div_log_of_abs_lt_one (x := ((p : ℕ) : ℝ) ^ (-(1 + δ)))
-      (by rw [abs_of_pos hr_pos]; exact hr_lt)
-    exact hhs.congr_fun fun k => by simp [g]
-  have hg_summable : Summable g := by
-    rw [summable_prod_of_nonneg hg_nonneg]
-    refine ⟨fun p => (hg_inner p).summable, ?_⟩
-    have hts : (fun p : Nat.Primes => ∑' k : ℕ, g (p, k)) =
-        fun p : Nat.Primes => -Real.log (1 - ((p : ℕ) : ℝ) ^ (-(1 + δ))) :=
-      funext fun p => (hg_inner p).tsum_eq
-    rw [hts]
-    exact summable_neg_log_one_sub_prime hδ
-  have htsum_g : ∑' pk : Nat.Primes × ℕ, g pk =
-      ∑' p : Nat.Primes, -Real.log (1 - ((p : ℕ) : ℝ) ^ (-(1 + δ))) := by
-    rw [hg_summable.tsum_prod]
-    exact tsum_congr fun p => (hg_inner p).tsum_eq
-  let emb : Nat.Primes × ℕ → ℕ := fun pk => (pk.1 : ℕ) ^ (pk.2 + 1)
-  have hemb_inj : Function.Injective emb := by
-    rintro ⟨p₁, k₁⟩ ⟨p₂, k₂⟩ h
-    have ⟨hp, hk⟩ := prime_pow_inj p₁.prop p₂.prop h
-    exact Prod.ext (Subtype.ext hp) hk
-  have hval : ∀ pk : Nat.Primes × ℕ, c (emb pk) * ((emb pk : ℕ) : ℝ) ^ (-δ) = g pk := by
-    rintro ⟨p, k⟩
-    dsimp only [emb, g]
-    rw [c_prime_pow p.prop k]
-    have hp_pos : (0 : ℝ) < (p : ℕ) := by exact_mod_cast p.prop.pos
-    rw [Nat.cast_pow, ← Real.rpow_natCast ((p : ℕ) : ℝ), ← Real.rpow_mul hp_pos.le,
-      ← Real.rpow_natCast (((p : ℕ) : ℝ) ^ (-(1 + δ))), ← Real.rpow_mul hp_pos.le,
-      one_div, inv_pow, ← Real.rpow_natCast ((p : ℕ) : ℝ), ← Real.rpow_neg hp_pos.le,
-      div_mul_eq_mul_div, ← Real.rpow_add hp_pos]
-    congr 2
-    push_cast
-    ring
-  have hsupp : ∀ n : ℕ, n ∉ Set.range emb → c n * (n : ℝ) ^ (-δ) = 0 := by
-    intro n hn
-    have hnot : ¬ IsPrimePow n := by
-      intro hpp
-      obtain ⟨p, m, hp, hm, rfl⟩ := (isPrimePow_nat_iff n).mp hpp
-      obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hm.ne'
-      exact hn ⟨⟨⟨p, hp⟩, k⟩, rfl⟩
-    rw [c_eq_zero_of_not_isPrimePow hnot, zero_mul]
-  have hsum_nat : Summable (fun n : ℕ => c n * (n : ℝ) ^ (-δ)) := by
-    have hcomp : Summable ((fun n : ℕ => c n * (n : ℝ) ^ (-δ)) ∘ emb) := by
-      simpa only [Function.comp_def, hval] using hg_summable
-    exact (hemb_inj.summable_iff hsupp).mp hcomp
-  refine ⟨hsum_nat, ?_⟩
-  unfold G
-  rw [← htsum_g, ← hemb_inj.tsum_eq (Function.support_subset_iff'.mpr hsupp)]
-  exact tsum_congr hval
+    Summable (fun n : ℕ => c n * (n : ℝ) ^ (-δ)) := by
+  refine Summable.of_norm_bounded_eventually
+    ((Real.summable_one_div_nat_rpow (p := 1 + δ)).mpr (by linarith)) ?_
+  rw [Nat.cofinite_eq_atTop]
+  filter_upwards [eventually_gt_atTop 1] with n hn
+  have hl : 0 < Real.log n := Real.log_pos (by exact_mod_cast hn)
+  rw [c_mul_rpow, Real.norm_eq_abs, abs_of_nonneg
+    (div_nonneg vonMangoldt_nonneg (by positivity)), mul_comm _ (Real.log n), ← div_div]
+  exact div_le_div_of_nonneg_right ((div_le_one hl).mpr vonMangoldt_le_log) (by positivity)
 
 private lemma G_eq_log_riemannZeta_re {δ : ℝ} (hδ : 0 < δ) :
     G δ = Real.log (riemannZeta ((1 + δ : ℝ) : ℂ)).re := by
-  rw [(summable_c_mul_rpow hδ).2]
-  have hs : 1 < (((1 + δ : ℝ) : ℂ)).re := by simp [hδ]
-  have heuler := riemannZeta_eulerProduct_exp_log hs
-  have hterm : ∀ p : Nat.Primes,
-      -Complex.log (1 - (p : ℂ) ^ (-((1 + δ : ℝ) : ℂ))) =
-        ((-Real.log (1 - ((p : ℕ) : ℝ) ^ (-(1 + δ))) : ℝ) : ℂ) := by
-    intro p
-    have hp1 : (1 : ℝ) < (p : ℕ) := by exact_mod_cast p.prop.one_lt
-    have hp_pos : (0 : ℝ) < (p : ℕ) := by linarith
-    have hr_lt : ((p : ℕ) : ℝ) ^ (-(1 + δ)) < 1 :=
-      Real.rpow_lt_one_of_one_lt_of_neg hp1 (by linarith)
-    have h1sub : 0 < 1 - ((p : ℕ) : ℝ) ^ (-(1 + δ)) := by linarith
-    have hcpow : (p : ℂ) ^ (-((1 + δ : ℝ) : ℂ)) = ((((p : ℕ) : ℝ) ^ (-(1 + δ)) : ℝ) : ℂ) := by
-      rw [← Complex.ofReal_neg, Complex.ofReal_cpow hp_pos.le]
-      simp
-    rw [hcpow, ← Complex.ofReal_one, ← Complex.ofReal_sub, ← Complex.ofReal_log h1sub.le,
-      Complex.ofReal_neg]
-  simp_rw [hterm] at heuler
-  rw [← Complex.ofReal_tsum, ← Complex.ofReal_exp] at heuler
-  have hre : Real.exp (∑' p : Nat.Primes, -Real.log (1 - ((p : ℕ) : ℝ) ^ (-(1 + δ)))) =
-      (riemannZeta ((1 + δ : ℝ) : ℂ)).re := by
-    rw [← heuler, Complex.ofReal_re]
-  rw [← hre, Real.log_exp]
+  rw [log_riemannZeta_eq (by linarith)]
+  exact tsum_congr fun n => c_mul_rpow n δ
 
 private lemma tendsto_G_add_log_zero :
     Tendsto (fun δ : ℝ => G δ + Real.log δ) (𝓝[>] 0) (𝓝 0) := by
@@ -814,7 +679,7 @@ private lemma G_eq_mul_integral_F {δ : ℝ} (hδ : 0 < δ) {L : ℝ}
   have habel := tendsto_sum_mul_atTop_nhds_one_sub_integral₀ c c_zero hf_diff hf_int
     h_lim hg_dom hg_int
   have hsum_tendsto : Tendsto (fun n : ℕ => ∑ k ∈ Finset.Icc 0 n, f k * c k) atTop (𝓝 (G δ)) := by
-    have hsum := (summable_c_mul_rpow hδ).1.hasSum.tendsto_sum_nat.comp (tendsto_add_atTop_nat 1)
+    have hsum := (summable_c_mul_rpow hδ).hasSum.tendsto_sum_nat.comp (tendsto_add_atTop_nat 1)
     refine hsum.congr fun n => ?_
     simp only [Function.comp_apply, Nat.range_eq_Icc_zero_sub_one _ (Nat.succ_ne_zero n)]
     refine Finset.sum_congr rfl fun k _ => mul_comm _ _

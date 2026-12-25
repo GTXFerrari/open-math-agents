@@ -1,5 +1,8 @@
 import OMAStatements.S_mo_338247
 
+-- Original proof by @bigdegenenergy, shortened by @GTXFerrari.
+-- Source: https://github.com/lefttosolve2/open-math-agents/pull/215838
+
 open OMA.S_mo_338247
 open Filter MeasureTheory
 open scoped BigOperators Topology Chebyshev ArithmeticFunction
@@ -1024,55 +1027,10 @@ lemma integral_log_mul_exp_neg :
 
 lemma integrableOn_log_mul_exp_neg :
     IntegrableOn (fun u : ℝ => Real.log u * Real.exp (-u)) (Set.Ioi 0) := by
-  have h1 : IntegrableOn (fun u : ℝ => Real.log u * Real.exp (-u)) (Set.Ioc 0 1) := by
-    have hrpow : IntegrableOn (fun u : ℝ => 2 * u ^ (-(1 / 2 : ℝ))) (Set.Ioc 0 1) := by
-      have h := intervalIntegral.intervalIntegrable_rpow' (a := (0 : ℝ)) (b := (1 : ℝ))
-        (r := -(1 / 2 : ℝ)) (by norm_num)
-      rw [intervalIntegrable_iff_integrableOn_Ioc_of_le zero_le_one] at h
-      exact h.const_mul 2
-    refine hrpow.mono' ?_ ?_
-    · exact (Real.measurable_log.mul (Real.measurable_exp.comp measurable_neg)).aestronglyMeasurable
-    · filter_upwards [ae_restrict_mem measurableSet_Ioc] with u hu
-      have hu_pos : 0 < u := hu.1
-      have hu_le : u ≤ 1 := hu.2
-      rw [Real.norm_eq_abs, abs_mul, abs_of_pos (Real.exp_pos _),
-        abs_of_nonpos (Real.log_nonpos hu_pos.le hu_le)]
-      have hlog_le : -Real.log u ≤ 2 * u ^ (-(1 / 2 : ℝ)) := by
-        have h1 : Real.log (u ^ (-(1 / 2 : ℝ))) ≤ u ^ (-(1 / 2 : ℝ)) :=
-          (Real.log_le_sub_one_of_pos (Real.rpow_pos_of_pos hu_pos _)).trans (by linarith)
-        rw [Real.log_rpow hu_pos] at h1
-        linarith
-      calc (-Real.log u) * Real.exp (-u)
-          ≤ (-Real.log u) * 1 :=
-            mul_le_mul_of_nonneg_left (Real.exp_le_one_iff.mpr (by linarith))
-              (neg_nonneg.mpr (Real.log_nonpos hu_pos.le hu_le))
-        _ = -Real.log u := mul_one _
-        _ ≤ 2 * u ^ (-(1 / 2 : ℝ)) := hlog_le
-  have h2 : IntegrableOn (fun u : ℝ => Real.log u * Real.exp (-u)) (Set.Ioi 1) := by
-    have hexp : IntegrableOn (fun u : ℝ => Real.exp (-(u / 2))) (Set.Ioi 1) := by
-      have := integrableOn_exp_mul_Ioi (show (-(1 / 2 : ℝ)) < 0 by norm_num) 1
-      refine this.congr_fun (fun u _ => by ring_nf) measurableSet_Ioi
-    refine hexp.mono' ?_ ?_
-    · exact (Real.measurable_log.mul (Real.measurable_exp.comp measurable_neg)).aestronglyMeasurable
-    · filter_upwards [ae_restrict_mem measurableSet_Ioi] with u hu
-      rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (Real.log_nonneg hu.out.le),
-        abs_of_pos (Real.exp_pos _)]
-      have hlog_le : Real.log u ≤ Real.exp (u / 2) := by
-        have h1 : Real.log u ≤ u / 2 := by
-          have : Real.log (u / 2) + Real.log 2 ≤ u / 2 := by
-            have := Real.log_le_sub_one_of_pos (show 0 < u / 2 by linarith [hu.out])
-            have : Real.log 2 < 1 := by
-              rw [Real.log_lt_iff_lt_exp (by norm_num)]
-              linarith [Real.add_one_lt_exp (show (1 : ℝ) ≠ 0 by norm_num)]
-            linarith
-          rwa [← Real.log_mul (by linarith [hu.out]) two_ne_zero, div_mul_cancel₀ _ two_ne_zero] at this
-        exact h1.trans (by linarith [Real.add_one_le_exp (u / 2)])
-      calc Real.log u * Real.exp (-u)
-          ≤ Real.exp (u / 2) * Real.exp (-u) :=
-            mul_le_mul_of_nonneg_right hlog_le (Real.exp_pos _).le
-        _ = Real.exp (-(u / 2)) := by rw [← Real.exp_add]; ring_nf
-  rw [← Set.Ioc_union_Ioi_eq_Ioi zero_le_one]
-  exact h1.union h2
+  by_contra h
+  have he := integral_log_mul_exp_neg
+  rw [integral_undef h] at he
+  linarith [Real.one_half_lt_eulerMascheroniConstant]
 
 lemma not_prime_pow_ge_two {p : ℕ} (hp : p.Prime) {k : ℕ} (hk : 2 ≤ k) :
     ¬ (p ^ k).Prime := by
@@ -1083,90 +1041,29 @@ lemma not_prime_pow_ge_two {p : ℕ} (hp : p.Prime) {k : ℕ} (hk : 2 ≤ k) :
   · have hlt : p < p ^ k := lt_self_pow₀ hp.one_lt (by omega)
     omega
 
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/edb3fa0da8128ded385d549264aa50002e93a249/proofs/mo-216198.lean#L217-L223 (via LTS Wiki)
+-- For modulus one every n belongs to the unique class. The extra log only improves
+-- the tail of the nonprime series.
 lemma nonprime_vonMangoldt_summable_one :
     Summable (fun n : ℕ => if n.Prime then (0 : ℝ) else Λ n / ((n : ℝ) * Real.log n)) := by
-  have h2 : Summable (fun p : Nat.Primes => ∑' m : ℕ, (1 / (p : ℝ)) ^ (m + 2) / (m + 2 : ℝ)) := by
-    have hdom : Summable (fun p : Nat.Primes => (1 : ℝ) / ((p : ℝ) ^ 2)) := by
-      have h0 : Summable (fun n : ℕ => ((n : ℝ) ^ (2 : ℕ))⁻¹) :=
-        Real.summable_nat_pow_inv.mpr (show 1 < 2 by norm_num)
-      have h1 := h0.comp_injective (show Function.Injective (fun p : Nat.Primes => (p : ℕ)) from
-        Subtype.val_injective)
-      exact h1.congr fun p => by simp [Function.comp_apply, one_div]
-    refine Summable.of_nonneg_of_le (fun p => tsum_nonneg fun m => by positivity) (fun p => ?_)
-      (hdom.mul_left 2)
-    have hp2 : (2 : ℝ) ≤ (p : ℝ) := by exact_mod_cast p.2.two_le
-    have hgeom : HasSum (fun m : ℕ => (1 / (p : ℝ)) ^ (m + 2))
-        ((1 / (p : ℝ)) ^ 2 * (1 - 1 / (p : ℝ))⁻¹) := by
-      have h := (hasSum_geometric_of_lt_one (by positivity)
-        (show 1 / (p : ℝ) < 1 by rw [div_lt_one (by linarith)]; linarith)).mul_left ((1 / (p : ℝ)) ^ 2)
-      refine h.congr_fun fun m => ?_
-      rw [pow_add, mul_comm]
-    have hle : ∑' m : ℕ, (1 / (p : ℝ)) ^ (m + 2) / (m + 2 : ℝ) ≤
-        ∑' m : ℕ, (1 / (p : ℝ)) ^ (m + 2) := by
-      refine Summable.tsum_le_tsum (fun m => ?_) ?_ hgeom.summable
-      · exact div_le_self (by positivity) (by linarith)
-      · exact Summable.of_nonneg_of_le (fun m => by positivity)
-          (fun m => div_le_self (by positivity) (by linarith)) hgeom.summable
-    rw [hgeom.tsum_eq] at hle
-    calc ∑' m : ℕ, (1 / (p : ℝ)) ^ (m + 2) / (m + 2 : ℝ)
-        ≤ (1 / (p : ℝ)) ^ 2 * (1 - 1 / (p : ℝ))⁻¹ := hle
-      _ ≤ (1 / (p : ℝ)) ^ 2 * 2 := by
-          gcongr
-          rw [inv_le_comm₀ (by rw [sub_pos, div_lt_one (by linarith)]; linarith) (by norm_num)]
-          have : 1 / (p : ℝ) ≤ 1 / 2 := one_div_le_one_div_of_le (by norm_num) hp2
-          linarith
-      _ = 2 * (1 / (p : ℝ) ^ 2) := by ring
-  have hprod : Summable (fun x : Nat.Primes × ℕ => (1 / (x.1 : ℝ)) ^ (x.2 + 2) / (x.2 + 2 : ℝ)) := by
-    refine (summable_prod_of_nonneg (fun x => by positivity)).mpr ⟨fun p => ?_, h2⟩
-    have hp2 : (2 : ℝ) ≤ (p : ℝ) := by exact_mod_cast p.2.two_le
-    have hgeom : Summable (fun m : ℕ => (1 / (p : ℝ)) ^ (m + 2)) := by
-      have := (summable_geometric_of_lt_one (by positivity)
-        (show 1 / (p : ℝ) < 1 by rw [div_lt_one (by linarith)]; linarith)).mul_left ((1 / (p : ℝ)) ^ 2)
-      exact this.congr fun m => by rw [pow_add, mul_comm]
-    exact Summable.of_nonneg_of_le (fun m => by positivity)
-      (fun m => div_le_self (by positivity) (by linarith)) hgeom
-  let emb : Nat.Primes × ℕ → ℕ := fun x => (x.1 : ℕ) ^ (x.2 + 2)
-  have hemb_inj : Function.Injective emb := by
-    intro ⟨p₁, m₁⟩ ⟨p₂, m₂⟩ h
-    dsimp only [emb] at h
-    have hp_eq : (p₁ : ℕ) = (p₂ : ℕ) := by
-      have h1 : (p₁ : ℕ) ∣ (p₂ : ℕ) ^ (m₂ + 2) := h ▸ dvd_pow_self _ (by omega)
-      exact (Nat.prime_dvd_prime_iff_eq p₁.2 p₂.2).mp (p₁.2.dvd_of_dvd_pow h1)
-    have hp_sub : p₁ = p₂ := Subtype.ext hp_eq
-    subst hp_sub
-    have hm_eq : m₁ + 2 = m₂ + 2 := Nat.pow_right_injective p₁.2.two_le h
-    exact Prod.ext rfl (by omega)
-  rw [← Function.Injective.summable_iff (f := fun n : ℕ =>
-      if n.Prime then (0 : ℝ) else Λ n / ((n : ℝ) * Real.log n)) hemb_inj]
-  · refine hprod.congr fun ⟨p, m⟩ => ?_
-    dsimp only [Function.comp_apply, emb]
-    have hnp : ¬ ((p : ℕ) ^ (m + 2)).Prime := not_prime_pow_ge_two p.2 (by omega)
-    rw [if_neg hnp, ArithmeticFunction.vonMangoldt_apply_pow (by omega),
-      ArithmeticFunction.vonMangoldt_apply_prime p.2, Nat.cast_pow, Real.log_pow]
-    have hlogp : Real.log (p : ℝ) ≠ 0 := (Real.log_pos (by exact_mod_cast p.2.one_lt)).ne'
-    push_cast
-    rw [one_div_pow]
-    field_simp [hlogp]
-  · intro n hn
-    by_cases hpr : n.Prime
-    · simp [hpr]
-    · rw [if_neg hpr]
-      by_cases hpp : IsPrimePow n
-      · exfalso
-        rw [isPrimePow_nat_iff] at hpp
-        obtain ⟨p, k, hp, hk, rfl⟩ := hpp
-        have hk2 : 2 ≤ k := by
-          by_contra hlt
-          have hk1 : k = 1 := by omega
-          subst hk1
-          exact hpr (by simpa using hp)
-        exact hn ⟨⟨⟨p, hp⟩, k - 2⟩, by dsimp [emb]; congr 1; omega⟩
-      · rw [ArithmeticFunction.vonMangoldt_eq_zero_iff.mpr hpp]
-        simp
+  refine Summable.of_norm_bounded_eventually
+    (ArithmeticFunction.vonMangoldt.summable_residueClass_non_primes_div (0 : ZMod 1)) ?_
+  rw [Nat.cofinite_eq_atTop]
+  filter_upwards [(Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).eventually
+    (eventually_ge_atTop 1)] with n hn
+  change 1 ≤ Real.log n at hn
+  by_cases hp : n.Prime
+  · simp [hp]
+  simp [hp, ArithmeticFunction.vonMangoldt.residueClass, Subsingleton.elim (n : ZMod 1) 0,
+    Real.norm_eq_abs, abs_of_nonneg ArithmeticFunction.vonMangoldt_nonneg,
+    abs_of_nonneg (Real.log_natCast_nonneg n)]
+  rw [← div_div]
+  exact div_le_self (div_nonneg ArithmeticFunction.vonMangoldt_nonneg (by positivity)) hn
 
-lemma tsum_nonprime_vonMangoldt_eq :
-    (∑' n : ℕ, if n.Prime then (0 : ℝ) else Λ n / ((n : ℝ) * Real.log n)) =
-      ∑' p : Nat.Primes, (-Real.log (1 - 1 / (p : ℝ)) - 1 / (p : ℝ)) := by
+-- A single reindexing gives both convergence and the value of the sum.
+lemma hasSum_log_one_sub_sub_inv :
+    HasSum (fun p : Nat.Primes => -Real.log (1 - 1 / (p : ℝ)) - 1 / (p : ℝ))
+      (∑' n : ℕ, if n.Prime then (0 : ℝ) else Λ n / ((n : ℝ) * Real.log n)) := by
   let emb : Nat.Primes × ℕ → ℕ := fun x => (x.1 : ℕ) ^ (x.2 + 2)
   have hemb_inj : Function.Injective emb := by
     intro ⟨p₁, m₁⟩ ⟨p₂, m₂⟩ h
@@ -1190,90 +1087,41 @@ lemma tsum_nonprime_vonMangoldt_eq :
     push_cast
     rw [one_div_pow]
     field_simp [hlogp]
-  have hprod_sum : Summable (fun x : Nat.Primes × ℕ => (1 / (x.1 : ℝ)) ^ (x.2 + 2) / (x.2 + 2 : ℝ)) :=
-    (nonprime_vonMangoldt_summable_one.comp_injective hemb_inj).congr hterm_eq
-  have htsum_emb : (∑' n : ℕ, if n.Prime then (0 : ℝ) else Λ n / ((n : ℝ) * Real.log n)) =
-      ∑' x : Nat.Primes × ℕ, (1 / (x.1 : ℝ)) ^ (x.2 + 2) / (x.2 + 2 : ℝ) := by
-    have hhas : HasSum ((fun n : ℕ => if n.Prime then (0 : ℝ) else Λ n / ((n : ℝ) * Real.log n)) ∘ emb)
-        (∑' x : Nat.Primes × ℕ, (1 / (x.1 : ℝ)) ^ (x.2 + 2) / (x.2 + 2 : ℝ)) := by
-      refine hprod_sum.hasSum.congr_fun fun x => hterm_eq x
-    have hhas' : HasSum (fun n : ℕ => if n.Prime then (0 : ℝ) else Λ n / ((n : ℝ) * Real.log n))
-        (∑' x : Nat.Primes × ℕ, (1 / (x.1 : ℝ)) ^ (x.2 + 2) / (x.2 + 2 : ℝ)) := by
-      refine (hemb_inj.hasSum_iff ?_).mp hhas
-      intro n hn
-      by_cases hpr : n.Prime
-      · simp [hpr]
-      · rw [if_neg hpr]
-        by_cases hpp : IsPrimePow n
-        · exfalso
-          rw [isPrimePow_nat_iff] at hpp
-          obtain ⟨p, k, hp, hk, rfl⟩ := hpp
-          have hk2 : 2 ≤ k := by
-            by_contra hlt
-            have hk1 : k = 1 := by omega
-            subst hk1
-            exact hpr (by simpa using hp)
-          exact hn ⟨⟨⟨p, hp⟩, k - 2⟩, by dsimp [emb]; congr 1; omega⟩
-        · rw [ArithmeticFunction.vonMangoldt_eq_zero_iff.mpr hpp]; simp
-    exact hhas'.tsum_eq
-  rw [htsum_emb]
-  rw [Summable.tsum_prod' hprod_sum (fun p => hprod_sum.comp_injective (Prod.mk_right_injective p))]
-  refine tsum_congr fun p => ?_
-  have hp2 : (2 : ℝ) ≤ (p : ℝ) := by exact_mod_cast p.2.two_le
-  have habs : |1 / (p : ℝ)| < 1 := by
-    rw [abs_of_pos (by positivity), div_lt_one (by linarith)]
-    linarith
-  have hhas := Real.hasSum_pow_div_log_of_abs_lt_one habs
-  have htsum := hhas.tsum_eq
-  rw [hhas.summable.tsum_eq_zero_add] at htsum
-  simp only [zero_add, pow_one, Nat.cast_zero, div_one] at htsum
-  have hshift : (∑' m : ℕ, (1 / (p : ℝ)) ^ (m + 2) / (m + 2 : ℝ)) =
-      ∑' m : ℕ, (1 / (p : ℝ)) ^ (m + 1 + 1) / ((m + 1 : ℕ) + 1 : ℝ) := by
-    refine tsum_congr fun m => by push_cast; ring
-  rw [hshift]
-  linarith
-
-lemma summable_log_one_sub_sub_inv :
-    Summable (fun p : Nat.Primes => -Real.log (1 - 1 / (p : ℝ)) - 1 / (p : ℝ)) := by
-  have h := nonprime_vonMangoldt_summable_one
-  let emb : Nat.Primes × ℕ → ℕ := fun x => (x.1 : ℕ) ^ (x.2 + 2)
-  have hemb_inj : Function.Injective emb := by
-    intro ⟨p₁, m₁⟩ ⟨p₂, m₂⟩ heq
-    dsimp only [emb] at heq
-    have hp_eq : (p₁ : ℕ) = (p₂ : ℕ) := by
-      have h1 : (p₁ : ℕ) ∣ (p₂ : ℕ) ^ (m₂ + 2) := heq ▸ dvd_pow_self _ (by omega)
-      exact (Nat.prime_dvd_prime_iff_eq p₁.2 p₂.2).mp (p₁.2.dvd_of_dvd_pow h1)
-    have hp_sub : p₁ = p₂ := Subtype.ext hp_eq
-    subst hp_sub
-    exact Prod.ext rfl (by have := Nat.pow_right_injective p₁.2.two_le heq; omega)
-  have hprod : Summable (fun x : Nat.Primes × ℕ => (1 / (x.1 : ℝ)) ^ (x.2 + 2) / (x.2 + 2 : ℝ)) := by
-    refine (h.comp_injective hemb_inj).congr fun ⟨p, m⟩ => ?_
-    dsimp only [Function.comp_apply, emb]
-    have hnp : ¬ ((p : ℕ) ^ (m + 2)).Prime := not_prime_pow_ge_two p.2 (by omega)
-    rw [if_neg hnp, ArithmeticFunction.vonMangoldt_apply_pow (by omega),
-      ArithmeticFunction.vonMangoldt_apply_prime p.2, Nat.cast_pow, Real.log_pow]
-    have hlogp : Real.log (p : ℝ) ≠ 0 := (Real.log_pos (by exact_mod_cast p.2.one_lt)).ne'
-    push_cast; rw [one_div_pow]; field_simp [hlogp]
-  have houter := ((summable_prod_of_nonneg (fun _ => by positivity)).mp hprod).2
-  refine houter.congr fun p => ?_
-  have hp2 : (2 : ℝ) ≤ (p : ℝ) := by exact_mod_cast p.2.two_le
-  have habs : |1 / (p : ℝ)| < 1 := by
-    rw [abs_of_pos (by positivity), div_lt_one (by linarith)]; linarith
-  have hhas := Real.hasSum_pow_div_log_of_abs_lt_one habs
-  have htsum := hhas.tsum_eq
-  rw [hhas.summable.tsum_eq_zero_add] at htsum
-  simp only [zero_add, pow_one, Nat.cast_zero, div_one] at htsum
-  have hshift : (∑' m : ℕ, (1 / (p : ℝ)) ^ (m + 2) / (m + 2 : ℝ)) =
-      ∑' m : ℕ, (1 / (p : ℝ)) ^ (m + 1 + 1) / ((m + 1 : ℕ) + 1 : ℝ) := by
-    refine tsum_congr fun m => by push_cast; ring
-  rw [hshift]; linarith
+  have hs := nonprime_vonMangoldt_summable_one.hasSum
+  have hsupport : ∀ n ∉ Set.range emb,
+      (if n.Prime then (0 : ℝ) else Λ n / ((n : ℝ) * Real.log n)) = 0 := by
+    intro n hn
+    by_cases hp : n.Prime
+    · simp [hp]
+    rw [if_neg hp]
+    by_cases hpp : IsPrimePow n
+    · rw [isPrimePow_nat_iff] at hpp
+      obtain ⟨p, k, hprime, hk, rfl⟩ := hpp
+      have hk2 : 2 ≤ k := by
+        by_contra! hlt
+        obtain rfl : k = 1 := by omega
+        exact hp (by simpa using hprime)
+      exact (hn ⟨⟨⟨p, hprime⟩, k - 2⟩, by simp [emb, Nat.sub_add_cancel hk2]⟩).elim
+    · simp [ArithmeticFunction.vonMangoldt_eq_zero_iff.mpr hpp]
+  have ht := (hemb_inj.hasSum_iff hsupport).mpr hs
+  refine ht.prod_fiberwise fun p => ?_
+  have hseries : HasSum (fun m : ℕ => (1 / (p : ℝ)) ^ (m + 2) / (m + 2 : ℝ))
+      (-Real.log (1 - 1 / (p : ℝ)) - 1 / (p : ℝ)) := by
+    have hp : (1 : ℝ) < p := by exact_mod_cast p.2.one_lt
+    have hp0 : (0 : ℝ) < p := zero_lt_one.trans hp
+    have hb : |1 / (p : ℝ)| < 1 := by
+      rw [abs_of_pos (by positivity), div_lt_one (by positivity)]
+      exact hp
+    have h := Real.hasSum_pow_div_log_of_abs_lt_one hb
+    simpa [Nat.cast_add, Nat.cast_one, add_assoc, one_add_one_eq_two] using (hasSum_nat_add_iff' 1).mpr h
+  exact hseries.congr_fun fun m => hterm_eq (p, m)
 
 lemma tendsto_nonprime_vonMangoldt :
     Tendsto (fun δ : ℝ => ∑' n : ℕ,
       if n.Prime then (0 : ℝ) else Λ n / ((n : ℝ) ^ (1 + δ) * Real.log n))
       (𝓝[>] 0)
       (𝓝 (∑' p : Nat.Primes, (-Real.log (1 - 1 / (p : ℝ)) - 1 / (p : ℝ)))) := by
-  rw [← tsum_nonprime_vonMangoldt_eq]
+  rw [hasSum_log_one_sub_sub_inv.tsum_eq]
   refine tendsto_tsum_of_dominated_convergence nonprime_vonMangoldt_summable_one (fun n => ?_) ?_
   · by_cases hpr : n.Prime
     · simp [hpr]
@@ -1464,14 +1312,8 @@ lemma integral_Ioi_rpow_neg_one_sub {δ : ℝ} (hδ : 0 < δ) :
 
 lemma tendsto_mul_log_nhdsGT_zero :
     Tendsto (fun δ : ℝ => δ * Real.log δ) (𝓝[>] 0) (𝓝 0) := by
-  have h0 : Tendsto (fun t : ℝ => Real.log t / t) atTop (𝓝 0) := by
-    simpa using Real.tendsto_pow_log_div_mul_add_atTop 1 0 1 one_ne_zero
-  have h1 := (h0.comp tendsto_inv_nhdsGT_zero).neg
-  simp only [neg_zero] at h1
-  refine h1.congr' ?_
-  filter_upwards [self_mem_nhdsWithin] with δ _
-  simp only [Function.comp_apply, Real.log_inv, div_inv_eq_mul]
-  ring
+  simpa using (Real.continuous_mul_log.tendsto 0).mono_left
+    (nhdsWithin_le_nhds (s := Set.Ioi (0 : ℝ)))
 
 lemma integral_log_log_mul_rpow {δ : ℝ} (hδ : 0 < δ) :
     δ * ∫ t in Set.Ioi (2 : ℝ), Real.log (Real.log t) * t ^ (-1 - δ) =
@@ -1895,7 +1737,7 @@ lemma mertens_third :
         if n.Prime then -Real.log (1 - 1 / (n : ℝ)) - 1 / (n : ℝ) else 0) :=
       (Nat.Primes.summable_iff_summable_ite
         (f := fun n : ℕ => -Real.log (1 - 1 / (n : ℝ)) - 1 / (n : ℝ))).mp
-        summable_log_one_sub_sub_inv
+        hasSum_log_one_sub_sub_inv.summable
     have htsum_eq : B = ∑' n : ℕ,
         if n.Prime then -Real.log (1 - 1 / (n : ℝ)) - 1 / (n : ℝ) else 0 :=
       Nat.Primes.tsum_eq_tsum_ite (f := fun n : ℕ => -Real.log (1 - 1 / (n : ℝ)) - 1 / (n : ℝ))

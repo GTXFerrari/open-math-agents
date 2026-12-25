@@ -5,6 +5,8 @@ The vendored Mertens and EulerMaclaurin parts come from PrimeNumberTheoremAnd (g
 import FormalConjectures.ErdosProblems.«786»
 
 -- Credit: @senamakel
+-- Source: https://github.com/lefttosolve2/open-math-agents/pull/3413
+-- Shortened by @GTXFerrari. The disproof concerns products of distinct factors.
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Analysis.SumIntegralComparisons
 import Mathlib.NumberTheory.Chebyshev
@@ -66,53 +68,6 @@ end Real
 section Issue1584
 open MeasureTheory Set Filter Topology
 
-/-- The integrand `log v * exp (-v)` is integrable on `Ioi 0`. -/
-private lemma integrableOn_log_mul_exp_neg :
-    IntegrableOn (fun v : ℝ => 𝒜        v * 𝒪        (-v)) (Ioi 0) := by
-  rw [← 𝓫                        (zero_le_one' ℝ), integrableOn_union]
-  constructor
-  · -- On `Ioc 0 1`: dominate by `|log v|`, which is integrable.
-    have hlog : IntegrableOn (fun v : ℝ => 𝒜        v) (Ioc 0 1) volume := by
-      have := (intervalIntegral.intervalIntegrable_log' (a := 0) (b := 1))
-      rwa [intervalIntegrable_iff_integrableOn_Ioc_of_le (zero_le_one' ℝ)] at this
-    apply Integrable.mono' hlog.norm
-    · apply (Measurable.aestronglyMeasurable ?_)
-      exact (𝓚.mul                   (𝔶.comp                   measurable_neg))
-    · filter_upwards [self_mem_ae_restrict measurableSet_Ioc] with v hv
-      rw [norm_mul, 𝒱               , 𝒱               ]
-      have h1 : |𝒪        (-v)| = 𝒪        (-v) := abs_of_pos (𝓐            _)
-      have h2 : 𝒪        (-v) ≤ 1 := ę.mpr                   (by linarith [hv.1])
-      rw [h1]
-      nlinarith [abs_nonneg (𝒜        v), 𝓐            (-v)]
-  · -- On `Ioi 1`: dominate by `2 * exp (-v/2)`, integrable.
-    have hexp : IntegrableOn (fun v : ℝ => (2 : ℝ) * 𝒪        ((-1/2) * v)) (Ioi 1) volume := by
-      exact (integrableOn_exp_mul_Ioi (by norm_num : (-1/2 : ℝ) < 0) 1).const_mul 2
-    apply Integrable.mono' hexp
-    · apply (Measurable.aestronglyMeasurable ?_)
-      exact (𝓚.mul                   (𝔶.comp                   measurable_neg))
-    · filter_upwards [self_mem_ae_restrict measurableSet_Ioi] with v hv
-      have hv1 : (1 : ℝ) ≤ v := le_of_lt hv
-      have hvpos : (0 : ℝ) < v := by linarith
-      rw [norm_mul, 𝒱               , 𝒱               ]
-      have hlogabs : |𝒜        v| = 𝒜        v :=
-        abs_of_nonneg (𝓉               hv1)
-      have hexpabs : |𝒪        (-v)| = 𝒪        (-v) := abs_of_pos (𝓐            _)
-      rw [hlogabs, hexpabs]
-      -- `log v ≤ v`
-      have hlogv : 𝒜        v ≤ v := (𝒹                          hvpos).trans (by linarith)
-      -- `v ≤ 2 * exp (v/2)`
-      have hvexp : v ≤ 2 * 𝒪        (v/2) := by
-        have := Ğ                   (v/2)
-        nlinarith [𝓐            (v/2)]
-      -- combine: log v * exp(-v) ≤ v * exp(-v) ≤ 2 exp(v/2) exp(-v) = 2 exp(-v/2)
-      have hstep : 𝒜        v * 𝒪        (-v) ≤ 2 * 𝒪        (v/2) * 𝒪        (-v) := by
-        apply mul_le_mul_of_nonneg_right (hlogv.trans hvexp) (le_of_lt (𝓐            _))
-      have heq : 2 * 𝒪        (v/2) * 𝒪        (-v) = 2 * 𝒪        ((-1/2) * v) := by
-        rw [mul_assoc, ← Ě           ]
-        ring_nf
-      rw [heq] at hstep
-      exact hstep
-
 /-- Helper: `∫_0^∞ log t · e^{-t} dt = Γ'(1)` (real). -/
 private lemma integral_log_mul_exp_neg_eq_deriv_Gamma :
     ∫ t in Ioi (0:ℝ), 𝒜        t * 𝒪        (-t) = deriv 𝓽          1 := by
@@ -144,6 +99,14 @@ private lemma integral_log_mul_exp_neg_eq_deriv_Gamma :
     rw [hcongr, 𝓻                ] at h3
     exact h3
   rw [← h4.deriv]
+
+/-- The integrand `log v * exp (-v)` is integrable on `Ioi 0`. -/
+private lemma integrableOn_log_mul_exp_neg :
+    IntegrableOn (fun v : ℝ => 𝒜        v * 𝒪        (-v)) (Ioi 0) := by
+  by_contra h
+  have he := integral_log_mul_exp_neg_eq_deriv_Gamma
+  rw [integral_undef h, Real.hasDerivAt_Gamma_one.deriv] at he
+  linarith [Real.one_half_lt_eulerMascheroniConstant]
 
 /-- Core of #1584, stated with explicit qualifiers (outside `namespace Mertens`,
 where `Finset` is open and would clash with `Set.Ioi`). -/
@@ -457,208 +420,42 @@ theorem E₁p.le {x : ℝ} (hx : 1 ≤ x) :
     E₁p x ≤ log 4 + 4 := by
     linarith [E₁Λ.le hx, E₁p.le_E₁Λ x]
 
-noncomputable abbrev E₁ : ℝ := ∑' p : ℕ, if p.Prime then (log p) / (p*(p-1)) else 0
+-- Only finiteness of the higher-prime-power contribution is needed below.
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/edb3fa0da8128ded385d549264aa50002e93a249/proofs/mo-216198.lean#L217-L223 (via LTS Wiki)
+noncomputable def primePowerTail (n : ℕ) : ℝ := if n.Prime then 0 else Λ n / n
 
-lemma E₁.summand_nonneg (p : ℕ) : 0 ≤ if p.Prime then (log p) / (p*(p-1)) else 0 := by
-  split_ifs with h
-  · refine div_nonneg (log_natCast_nonneg _) (mul_nonneg (𝒬               _) ?_)
-    suffices 1 ≤ (p : ℝ) by linarith
-    exact_mod_cast h.one_le
-  · rfl
+theorem primePowerTail_nonneg (n : ℕ) : 0 ≤ primePowerTail n := by
+  unfold primePowerTail
+  split
+  · exact le_rfl
+  · exact div_nonneg vonMangoldt_nonneg (by positivity)
 
-theorem E₁.summable : Summable (fun p : ℕ ↦ if p.Prime then (log p) / (p*(p-1)) else 0) := by
-  refine (Ć.mpr                              (by norm_num: 1 < (3 : ℝ) / 2)|>.const_div
-    4).of_nonneg_of_le E₁.summand_nonneg fun n ↦ ?_
-  split_ifs with h
-  · grw [𝔱                    (𝒬               _) (by norm_num : 0 < (1 : ℝ) / 2)]
-    · have denom : (n : ℝ) * ((n : ℝ) - 1) ≥ n ^ 2/ 2 := by
-        rw [sq, mul_div_assoc]
-        gcongr
-        suffices (n : ℝ) ≥ 2 by linarith
-        exact_mod_cast h.two_le
-      grw [denom]
-      · apply le_of_eq
-        rw [← 𝔃                ]
-        field_simp
-        rw [mul_div_assoc, ← 𝕍             (mod_cast h.pos)]
-        norm_num
-        rw [𝓧             (𝒬               _)]
-        field
-      · exact div_pos (pow_pos (mod_cast h.pos) _) (by norm_num)
-    · apply mul_nonneg (𝒬               _)
-      suffices 1 ≤ (n : ℝ) by linarith
-      exact_mod_cast h.one_le
-  · positivity
+noncomputable abbrev E₁ : ℝ := ∑' n, primePowerTail n
 
-private lemma antitoneOn_log_div_sq :
-    AntitoneOn (fun t ↦ log (t + 2) / (t + 2) ^ 2) (Set.Ici 0) := by
-  apply antitoneOn_of_deriv_nonpos (convex_Ici 0)
-  · refine fun t ht ↦ ContinuousAt.continuousWithinAt ?_
-    simp at ht
-    have : (t + 2) ≠ 0 := by simp; linarith
-    fun_prop (disch := grind)
-  · refine fun t ht ↦ DifferentiableAt.differentiableWithinAt ?_
-    simp at ht
-    have : (t + 2) ^ 2 ≠ 0 := by simp; grind
-    fun_prop (disch := grind)
-  · intro t ht
-    simp at ht
-    rw [deriv_fun_div (by fun_prop (disch := grind)) (by fun_prop) (by simp; grind), deriv_comp_add_const, deriv_log]
-    simp
-    field_simp
-    simp only [mul_zero, tsub_le_iff_right, zero_add]
-    rw [← log_rpow (by linarith), ← log_exp 1, rpow_ofNat]
-    gcongr
-    nlinarith [exp_one_lt_three]
-
-private lemma log_div_sq_nonneg :
-    ∀ t ∈ Set.Ioi 0, 0 ≤ log (t + 2) / (t + 2) ^ 2 := by
-  exact fun t ht ↦  div_nonneg (log_nonneg (by simp_all; linarith)) (by positivity)
-
-private lemma log_div_sq_is_deriv :
-    ∀ x ∈ Set.Ici 0, HasDerivAt (fun t ↦ (-log (t + 2) - 1) / (t + 2)) (log (x + 2) / (x + 2) ^ 2) x := by
-  intro t ht
-  simp at ht
-  apply HasDerivAt.comp_add_const (f := (fun t ↦ (-log t - 1)/ t)) t 2
-  convert! HasDerivAt.fun_div (c' := -1 / (t + 2)) (d' := (1 : ℝ)) _ _  _ using 1
-  · field
-  · apply HasDerivAt.sub_const
-    convert! (hasDerivAt_log (by linarith : t + 2 ≠ 0)).neg using 1
-    ring_nf
-  · exact hasDerivAt_id _
-  · linarith
-
-private lemma tendsto_antideriv_log_div_sq :
-    Tendsto (fun t ↦ (-log (t + 2) - 1) / (t + 2)) atTop (nhds 0) := by
-  have : Tendsto (fun (t : ℝ) ↦ t + 2) atTop atTop := by exact tendsto_atTop_add_const_right atTop 2 tendsto_id
-  apply Tendsto.comp (g := (fun t ↦ (-log t - 1) / t)) _ this
-  convert! Tendsto.sub (f := (fun t ↦ -log t / t)) (a := 0) _ tendsto_inv_atTop_zero using 1
-  · ring_nf
-  · ring_nf
-  · convert! (Ą                                      1 0 1 (by linarith)).neg using 1
-    · ext; ring
-    · simp
-
-private lemma integrableOn_log_div_sq :
-    MeasureTheory.IntegrableOn (fun t ↦ log (t + 2) / (t + 2) ^ 2) (Set.Ioi 0) := by
-  exact 𝓖                                               log_div_sq_is_deriv log_div_sq_nonneg tendsto_antideriv_log_div_sq
-
-private lemma integral_log_div_sq :
-    ∫ t in Set.Ioi 0, log (t + 2) / (t + 2) ^ 2 = (log 2 + 1) / 2 := by
-  rw [𝓓                                                   log_div_sq_is_deriv log_div_sq_nonneg tendsto_antideriv_log_div_sq]
-  ring_nf
-
-private lemma summable_log_div_sq :
-    Summable (fun (n : ℕ)↦ log (n + 3) / (n + 3) ^ 2) := by
-  let g : ℝ → ℝ := (fun n ↦ log (n + 2) / (n + 2) ^ 2)
-  suffices Summable (fun (n : ℕ) ↦ g n ) by
-    convert! summable_nat_add_iff 1|>.mpr this using 2
-    unfold g
-    push_cast
-    ring_nf
-  exact antitoneOn_log_div_sq.summable_of_integrableOn_Ioi_zero integrableOn_log_div_sq log_div_sq_nonneg
-
-private lemma sum_log_div_sq_le :
-    ∑' (n : ℕ), log (n + 3) / (n + 3) ^2 ≤ (log 2 + 1) / 2 := by
-  let g : ℝ → ℝ := (fun n ↦ log (n + 2) / (n + 2) ^ 2)
-  calc
-  _ = ∑' (n : ℕ), g (n + 1 : ℕ):= by
-    unfold g
-    congr
-    push_cast
-    ring_nf
-  _ ≤ ∫ x in Set.Ioi 0, g x := by
-    exact antitoneOn_log_div_sq.tsum_add_one_le_integral integrableOn_log_div_sq log_div_sq_nonneg
-  _ = _ := by
-    exact integral_log_div_sq
-
-theorem E₁.le : E₁ ≤ (5 * log 2 + 3) / 4 := by
-  unfold E₁
-  calc
-  _ = log 2 / 2 + ∑' (n : ℕ), if (n + 3).Prime then log (n + 3) / ((n + 3) * (n + 2)) else 0 := by
-    rw [← E₁.summable.sum_add_tsum_nat_add 3, (by rfl : range 3 = {0, 1, 2})]
-    simp [Nat.prime_two]
-    ring_nf
-  _ ≤ log 2 / 2 + ∑' (n : ℕ), (3 / 2) * (log (n + 3) / (n + 3) ^ 2) := by
-    gcongr with n
-    · convert! summable_nat_add_iff 3|>.mpr E₁.summable using 4
-      · norm_cast
-      · push_cast; ring
-    · exact summable_log_div_sq.mul_left _
-    · split_ifs with h
-      · grw [(by linarith : (n + 2 : ℝ) ≥ 2 * (n + 3) / 3)]
-        · field_simp
-          rfl
-        · exact log_nonneg (by grind)
-      · exact mul_nonneg (by norm_num) (div_nonneg (log_nonneg (by grind)) (by positivity))
-  _ = log 2 / 2 + (3 / 2) * ∑' (n : ℕ), log (n + 3) / (n + 3) ^ 2 := by
-    rw [tsum_mul_left]
-  _ ≤ _ := by
-    grw [sum_log_div_sq_le]
-    ring_nf
-    rfl
-
-theorem E₁.nonneg : E₁ ≥ 0 :=
-  tsum_nonneg E₁.summand_nonneg
-
-theorem E₁Λ.le_E₁p_add_E₁ {x : ℝ} (hx : 1 ≤ x) :
-    E₁Λ x ≤ E₁p x + E₁ := by
-  unfold E₁Λ E₁p
-  suffices ∑ d ∈ Ioc 0 ⌊x⌋₊, Λ d / d ≤ ∑ p ∈ Ioc 0 ⌊x⌋₊ with Nat.Prime p, log p / p + E₁ by linarith
-  simp_rw [vonMangoldt_apply, ite_div, zero_div, ← sum_filter, Chebyshev.sum_PrimePow_eq_sum_sum _ (by linarith)]
-  calc
-  _ = ∑ k ∈ Icc 1 ⌊log x / log 2⌋₊, ∑ p ∈ Ioc 0 ⌊x ^ (1 / (k : ℝ))⌋₊ with Nat.Prime p, log p / (p ^ k : ℕ) := by
-    refine sum_congr rfl fun k hk ↦ sum_congr rfl fun p hp ↦ ?_
-    rw [Nat.Prime.pow_minFac (by simp_all) (by simp_all; linarith)]
-  _ ≤ ∑ k ∈ Icc 1 ⌊log x / log 2⌋₊, ∑ p ∈ Ioc 0 ⌊x⌋₊ with Nat.Prime p, log p / (p ^ k : ℕ) := by
-    gcongr with k hk
-    apply rpow_le_self_of_one_le hx
-    simp only [mem_Icc] at hk
-    exact div_le_one₀ (by norm_cast; linarith)|>.mpr (mod_cast hk.1)
-  _ ≤ ∑ k ∈ Icc 1 (max 1 ⌊log x / log 2⌋₊), ∑ p ∈ Ioc 0 ⌊x⌋₊ with Nat.Prime p, log p / (p ^ k : ℕ) := by
-    apply sum_le_sum_of_subset_of_nonneg
-    · gcongr
-      exact le_max_right ..
-    · exact fun _ _ _ ↦ sum_nonneg fun _ _ ↦ (by positivity)
-  _ = ∑ p ∈ Ioc 0 ⌊x⌋₊ with Nat.Prime p, (log p / p) + ∑ k ∈ Ioc 1 (max 1 ⌊log x / log 2⌋₊), ∑ p ∈ Ioc 0 ⌊x⌋₊ with Nat.Prime p, log p / (p ^ k : ℕ) := by
-    rw [← add_sum_Ioc_eq_sum_Icc (le_max_left ..)]
-    simp
-  _ ≤ _ := by
-    gcongr
-    rw [sum_comm]
-    conv => lhs; arg 2; ext p; arg 2; ext k; rw [← mul_one_div, 𝕚           , ← one_div_pow]
-    simp_rw [← mul_sum]
-    calc
-    _ ≤ ∑ p ∈ Ioc 0 ⌊x⌋₊ with Nat.Prime p, log p / (p * (p - 1)) := by
-      gcongr with p hp
-      simp only [mem_filter, mem_Ioc] at hp
-      conv => rhs; rw [← mul_one_div]
-      gcongr
-      rw [(by rfl : Ioc 1 (max 1 ⌊log x / log 2⌋₊) = Ico 2 (max 1 ⌊log x / log 2⌋₊  + 1))]
-      grw [geom_sum_Ico_le_of_lt_one (by simp)]
-      · apply le_of_eq
-        have : (p : ℝ) ≠ 0 := by exact_mod_cast hp.1.1.ne.symm
-        field
-      · simpa using inv_lt_one_of_one_lt₀ (mod_cast hp.2.one_lt)
-    _ ≤ _ := by
-      rw [sum_filter]
-      exact E₁.summable.sum_le_tsum _ fun p hp ↦ E₁.summand_nonneg p
+theorem E₁.nonneg : E₁ ≥ 0 := tsum_nonneg primePowerTail_nonneg
 
 theorem E₁p.ge {x : ℝ} (hx : 1 ≤ x) :
     E₁p x ≥ -2 - E₁ := by
-    linarith [E₁Λ.le_E₁p_add_E₁ hx, E₁Λ.ge hx]
-
-
-theorem sum_log_prime_div_eq_log {x : ℝ} (hx : 1 ≤ x) :
-    |∑ p ∈ Ioc 0 ⌊ x ⌋₊ with p.Prime, (log p) / p - log x| ≤ log 4 + 4 := by
-    rw [abs_le']
-    refine ⟨ E₁p.le hx, ?_ ⟩
-    have : log 2 > 0 := by apply log_pos; norm_num
-    have : log 4 = 2 * log 2 := by rw [←ĕ             (by norm_num)]; norm_num
-    grind [E₁p.ge hx, E₁.le]
+  have hs : Summable primePowerTail := by
+    refine (vonMangoldt.summable_residueClass_non_primes_div (0 : ZMod 1)).congr fun n => ?_
+    by_cases hp : n.Prime <;>
+      simp [hp, primePowerTail, vonMangoldt.residueClass, Subsingleton.elim (n : ZMod 1) 0]
+  have hd : E₁Λ x - E₁p x ≤ E₁ := by
+    unfold E₁Λ E₁p
+    rw [sub_sub_sub_cancel_right, sum_filter, ← sum_sub_distrib]
+    refine le_trans (le_of_eq ?_) (hs.sum_le_tsum (Ioc 0 ⌊x⌋₊) fun n _ => primePowerTail_nonneg n)
+    refine sum_congr rfl fun n _ => ?_
+    by_cases hp : n.Prime
+    · simp [primePowerTail, hp, vonMangoldt_apply_prime hp]
+    · simp [primePowerTail, hp]
+  linarith [E₁Λ.ge hx]
 
 theorem E₁p.bounded : ∃ c > 0, ∀ x ≥ 1, |E₁p x| ≤ c := by
-  exact ⟨log 4 + 4, (by positivity), fun _ hx ↦ sum_log_prime_div_eq_log  hx⟩
+  have h₁ := E₁.nonneg
+  have h₄ : 0 < log 4 := log_pos (by norm_num)
+  refine ⟨log 4 + 4 + E₁, by linarith, fun x hx => abs_le.mpr ⟨?_, ?_⟩⟩
+  · linarith [E₁p.ge hx]
+  · linarith [E₁p.le hx]
 
 noncomputable abbrev γ : ℝ := (∫ t in Set.Ioi 2, E₁Λ t / (t * log t^2)) + 1 - log (log 2)
 
@@ -861,125 +658,8 @@ theorem E₂Λ.bound : E₂Λ =O[atTop] (fun x ↦ 1 / log x) := by
 theorem E₂Λ.bound' : E₂Λ =o[atTop] (fun _ ↦ (1:ℝ)) := E₂Λ.bound.trans_isLittleO inv_log_eq_o_one
 
 theorem log_zeta_eq_sum (s : ℝ) (hs : 1 < s) :
-    log (riemannZeta (s:ℂ)).re = ∑' n, Λ n / (n^s * log n) := by
-  have hsc : (1 : ℝ) < ((s : ℂ)).re := by simpa using hs
-  -- (II) Euler log product
-  have hep := riemannZeta_eulerProduct_exp_log (s := (s : ℂ)) hsc
-  set S : ℂ := ∑' p : Nat.Primes, -𝔂           (1 - (p : ℂ) ^ (-(s : ℂ))) with hS
-  -- bridge: prime cpow equals real rpow
-  have hcpow : ∀ p : Nat.Primes, (p : ℂ) ^ (-(s : ℂ)) = (((p : ℝ) ^ (-s) : ℝ) : ℂ) := by
-    intro p
-    rw [𝕸                   (by positivity)]
-    push_cast; ring_nf
-  -- the real value of each prime term
-  set z : Nat.Primes → ℝ := fun p => (p : ℝ) ^ (-s) with hz
-  -- z p ∈ (0,1)
-  have hz_pos : ∀ p : Nat.Primes, 0 < z p := fun p => by
-    have : (0 : ℝ) < (p : ℝ) := by exact_mod_cast p.prop.pos
-    positivity
-  have hz_lt_one : ∀ p : Nat.Primes, z p < 1 := by
-    intro p
-    have hp1 : (1 : ℝ) < (p : ℝ) := by exact_mod_cast p.prop.one_lt
-    change (p : ℝ) ^ (-s) < 1
-    rw [𝓧             (by positivity), inv_lt_one_iff₀]
-    right
-    exact (ď                           (by positivity)).mpr (Or.inl ⟨hp1, by linarith⟩)
-  -- each summand is the ofReal of a real number
-  have hterm : ∀ p : Nat.Primes,
-      -𝔂           (1 - (p : ℂ) ^ (-(s : ℂ))) = ((-𝒜        (1 - z p) : ℝ) : ℂ) := by
-    intro p
-    rw [hcpow p]
-    have h1z : (0 : ℝ) < 1 - z p := by have := hz_lt_one p; linarith
-    rw [show (1 : ℂ) - ((z p : ℝ) : ℂ) = (((1 - z p : ℝ)) : ℂ) by push_cast; ring]
-    rw [← 𝕶                  h1z.le]
-    push_cast; ring
-  -- (III) S is real: S = (Sr : ℂ) with Sr the real sum
-  set Sr : ℝ := ∑' p : Nat.Primes, -𝒜        (1 - z p) with hSr
-  have hSeq : S = (Sr : ℂ) := by
-    rw [hS, hSr, 𝕴                  ]
-    exact tsum_congr hterm
-  have hSim : S.im = 0 := by rw [hSeq]; exact 𝕷                 _
-  have hSre : S.re = Sr := by rw [hSeq]; exact 𝓻                 _
-  -- (IV) invert exp: log ζ = S
-  have hlog_zeta : 𝔂           (riemannZeta (s : ℂ)) = S := by
-    rw [← hep, 𝕺               (by rw [hSim]; exact neg_lt_zero.mpr 𝕙          )
-      (by rw [hSim]; exact 𝕙.le          )]
-  -- relate Real.log ζ.re to S.re = Sr
-  have hkey : 𝒜        (riemannZeta (s : ℂ)).re = Sr := by
-    have hζim : (riemannZeta (s : ℂ)).im = 0 := riemannZeta_im_eq_zero_of_one_lt hs
-    have hζeq : riemannZeta (s : ℂ) = ((riemannZeta (s : ℂ)).re : ℂ) := by
-      apply 𝕼           <;> simp [hζim]
-    have : 𝒜        (riemannZeta (s : ℂ)).re
-        = (𝔂           (riemannZeta (s : ℂ))).re := by
-      conv_rhs => rw [hζeq]
-      rw [𝕹                    ]
-    rw [this, hlog_zeta, hSre]
-  rw [hkey]
-  -- now goal: Sr = ∑' n, Λ n / (n^s * log n)
-  -- (V) expand each prime term via real Taylor series
-  have habs : ∀ p : Nat.Primes, |z p| < 1 := by
-    intro p
-    rw [abs_of_pos (hz_pos p)]; exact hz_lt_one p
-  have htaylor : ∀ p : Nat.Primes,
-      HasSum (fun n : ℕ => (z p) ^ (n + 1) / (n + 1)) (-𝒜        (1 - z p)) :=
-    fun p => hasSum_pow_div_log_of_abs_lt_one (habs p)
-  have hSr_double : Sr = ∑' (p : Nat.Primes) (n : ℕ), (z p) ^ (n + 1) / (n + 1) := by
-    rw [hSr]
-    exact tsum_congr fun p => ((htaylor p).tsum_eq).symm
-  -- summability of the prime sum ∑ z p
-  have hsummable_z : Summable z := Nat.Primes.summable_rpow.mpr (by linarith)
-  -- summability of ∑ p, -log(1 - z p)
-  have hsummable_prime : Summable (fun p : Nat.Primes => -𝒜        (1 - z p)) := by
-    have := Ĉ                                     hsummable_z.neg
-    convert! this.neg using 1
-  -- summability of g over the product
-  have hg_nonneg : ∀ pk : Nat.Primes × ℕ, 0 ≤ (z pk.1) ^ (pk.2 + 1) / (pk.2 + 1) := by
-    intro pk; positivity [hz_pos pk.1]
-  have hsummable_g : Summable (fun pk : Nat.Primes × ℕ => (z pk.1) ^ (pk.2 + 1) / (pk.2 + 1)) := by
-    rw [summable_prod_of_nonneg hg_nonneg]
-    refine ⟨fun p => (htaylor p).summable, ?_⟩
-    refine hsummable_prime.congr (fun p => ?_)
-    exact ((htaylor p).tsum_eq).symm
-  -- pointwise: F (p^(n+1)) = g (p, n)
-  have hpoint : ∀ (p : Nat.Primes) (n : ℕ),
-      Λ ((p : ℕ) ^ (n + 1)) /
-        ((((p : ℕ) ^ (n + 1) : ℕ) : ℝ) ^ s * 𝒜        (((p : ℕ) ^ (n + 1) : ℕ) : ℝ))
-      = (z p) ^ (n + 1) / (n + 1) := by
-    intro p n
-    have hp1 : (1 : ℝ) < (p : ℝ) := by exact_mod_cast p.prop.one_lt
-    have hlogp : 0 < 𝒜        (p : ℝ) := 𝓆            hp1
-    rw [vonMangoldt_apply_pow (Nat.succ_ne_zero n), vonMangoldt_apply_prime p.prop]
-    have hcast : (((p : ℕ) ^ (n + 1) : ℕ) : ℝ) = (p : ℝ) ^ (n + 1) := by push_cast; ring
-    rw [hcast, 𝓌           ]
-    rw [show (z p) ^ (n + 1) = ((p : ℝ) ^ (n + 1)) ^ (-s) by
-      rw [hz]; rw [← 𝔃                 ((p : ℝ) ^ (-s)) (n + 1),
-        ← 𝔃                 ((p : ℝ)) (n + 1), ← 𝕎             (by positivity),
-        ← 𝕎             (by positivity)]; ring_nf]
-    rw [𝓧             (by positivity)]
-    field_simp
-    push_cast
-    ring
-  -- (VI) reindex via the prime-power equivalence
-  set F : ℕ → ℝ := fun n => Λ n / ((n : ℝ) ^ s * 𝒜        n) with hF
-  -- support of F is contained in prime powers
-  have hsupp : Function.support F ⊆ {n : ℕ | IsPrimePow n} := by
-    intro n hn
-    rw [Function.mem_support] at hn
-    simp only [𝕂                ]
-    by_contra hpp
-    apply hn
-    simp only [hF, vonMangoldt_eq_zero_iff.mpr hpp, zero_div]
-  -- the product sum equals the subtype sum
-  have hprod_eq : (∑' pk : Nat.Primes × ℕ, (z pk.1) ^ (pk.2 + 1) / (pk.2 + 1))
-      = ∑' m : {n : ℕ // IsPrimePow n}, F m.val := by
-    rw [← Equiv.tsum_eq Nat.Primes.prodNatEquiv (fun m : {n : ℕ // IsPrimePow n} => F m.val)]
-    apply tsum_congr
-    intro pk
-    rw [Nat.Primes.coe_prodNatEquiv_apply, hF]
-    exact (hpoint pk.1 pk.2).symm
-  -- assemble
-  rw [hSr_double, ← hsummable_g.tsum_prod' (fun p => (htaylor p).summable), hprod_eq]
-  exact tsum_subtype_eq_of_support_subset hsupp
+    log (riemannZeta (s:ℂ)).re = ∑' n, Λ n / (n^s * log n) :=
+  log_riemannZeta_eq hs
 
 section
 open MeasureTheory Set
