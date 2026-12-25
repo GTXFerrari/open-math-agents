@@ -1,306 +1,217 @@
 import OMAStatements.S_oeis_a240905
 
-namespace Proof_S_oeis_a240905
+-- Credit: @alireza-karimi for the first proof of A240905.
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/db95b54ea110024ccd359a5d275d05ef0b8f7b5c/proofs/oeis-a240905.lean
+-- Generalize the modular theorem from A240669 to any finite index type.
+-- Credit: @bufoproover (PR #198341, commit 21d149fdf350e51c0fbdea25abb9bc3c73dba3bc).
+-- Source: https://github.com/bufoproover/open-math-agents/blob/21d149fdf350e51c0fbdea25abb9bc3c73dba3bc/proofs/oeis-a240669.lean
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/66133fdf2542e894b9f2490854d1f8662e0ff349/proofs/oeis-a240669.lean#L11-L154 (via LTS Wiki)
+namespace OMA240669
+open Finset
 
-open scoped BigOperators
+def v (p n : ℕ) := n.factorization p
+def e (p n : ℕ) := v p n.factorial
 
-private lemma valuation_congr {p h a b : ℕ} (hp : p.Prime) (ha : a ≠ 0)
-    (hb : b ≠ 0) (hmod : a ≡ b [MOD p ^ h]) (hn : ¬p ^ h ∣ a) :
-    padicValNat p a = padicValNat p b := by
-  have : Fact p.Prime := ⟨hp⟩
-  let e := padicValNat p a
-  have he : e < h := by
-    by_contra! hh
-    exact hn ((padicValNat_dvd_iff_le ha).2 hh)
-  have transfer {d : ℕ} (hd : d ≤ h) : p ^ d ∣ a ↔ p ^ d ∣ b := by
-    have hc := hmod.of_dvd (Nat.pow_dvd_pow p hd)
-    rw [← Nat.modEq_zero_iff_dvd, ← Nat.modEq_zero_iff_dvd]
-    exact ⟨fun h₀ => hc.symm.trans h₀, fun h₀ => hc.trans h₀⟩
-  have hlo : e ≤ padicValNat p b :=
-    (padicValNat_dvd_iff_le hb).1 ((transfer he.le).1 ((padicValNat_dvd_iff_le ha).2 le_rfl))
-  have hhi : ¬e + 1 ≤ padicValNat p b := by
-    intro hh
-    exact pow_succ_padicValNat_not_dvd ha
-      ((transfer he).2 ((padicValNat_dvd_iff_le hb).2 hh))
-  change e = padicValNat p b
-  omega
+lemma v_succ (p n : ℕ) : e p (n+1) = e p n + v p (n+1) := by
+  simp [e, v, Nat.factorial_succ, Nat.factorial_ne_zero, add_comm]
 
-private def factorialResidues (s : Finset ℕ) (m n : ℕ) : ↥s → ZMod m :=
-  fun p => (padicValNat p.val n.factorial : ZMod m)
+lemma v_eq {p a b : ℕ} (hp : p.Prime) (ha : a ≠ 0) (hb : b ≠ 0)
+    (h : ∀ q, q ∣ p ^ (v p b + 1) → (q ∣ a ↔ q ∣ b)) : v p a = v p b := by
+  apply le_antisymm
+  · by_contra! hh
+    have h1 : p ^ (v p b + 1) ∣ a := (hp.pow_dvd_iff_le_factorization ha).2 (by change _ ≤ v p a; omega)
+    exact Nat.pow_succ_factorization_not_dvd hb hp ((h _ dvd_rfl).1 h1)
+  · have h1 : p ^ (v p b) ∣ b := (hp.pow_dvd_iff_le_factorization hb).2 le_rfl
+    exact (hp.pow_dvd_iff_le_factorization ha).1 ((h _ (by simp [pow_succ])).2 h1)
 
-private def valuationResidues (s : Finset ℕ) (m n : ℕ) : ↥s → ZMod m :=
-  fun p => (padicValNat p.val n : ZMod m)
+lemma e_forward (p X t : ℕ) (hp : p.Prime)
+    (h : ∀ s, 0 < s → s ≤ t → p ^ (v p s + 1) ∣ X) :
+    e p (X + t) = e p X + e p t := by
+  induction t with
+  | zero => simp [e, v]
+  | succ t ih =>
+    have hv : v p (X+(t+1)) = v p (t+1) := by
+      apply v_eq hp (by omega) (by omega)
+      intro q hq
+      rw [add_comm X]
+      exact (Nat.dvd_add_iff_left (hq.trans (h _ (by omega) le_rfl))).symm
+    rw [← Nat.add_assoc, v_succ, ih (fun s hs ht => h s hs (by omega)), v_succ,
+      Nat.add_assoc X t 1, hv, Nat.add_assoc]
 
-private lemma factorialResidues_segment {s : Finset ℕ}
-    (hs : ∀ p ∈ s, Nat.Prime p) (m a l : ℕ) :
-    factorialResidues s m (a + l) =
-      factorialResidues s m a + ∑ i ∈ Finset.range l, valuationResidues s m (a + i + 1) := by
-  induction l with
-  | zero => simp
-  | succ l ih =>
-      have step : factorialResidues s m (a + l + 1) =
-          factorialResidues s m (a + l) + valuationResidues s m (a + l + 1) := by
-        funext p
-        have : Fact (Nat.Prime p.val) := ⟨hs p.val p.property⟩
-        simp only [factorialResidues, valuationResidues, Pi.add_apply, Nat.factorial_succ,
-          padicValNat.mul (Nat.succ_ne_zero _) (Nat.factorial_ne_zero _), Nat.cast_add]
-        exact add_comm _ _
-      rw [← Nat.add_assoc, step, ih, Finset.sum_range_succ, add_assoc]
+def Q {ι : Type} [Fintype ι] (p : ι → ℕ) (t : ℕ) : ℕ :=
+  ∏ i, ∏ s ∈ range (t+1), p i ^ (v (p i) s + 1)
 
-/-- The Chinese remainder theorem permits independent choices of the valuations at one index. -/
-private lemma exists_valuationResidues {s : Finset ℕ} (hs : ∀ p ∈ s, Nat.Prime p)
-    {m : ℕ} [NeZero m] (H B : ℕ) (g : ↥s → ZMod m) :
-    ∃ t : ℕ, B < t ∧ (∀ p : ↥s, p.val ^ H ∣ t) ∧ valuationResidues s m t = g := by
+lemma Q_pos {ι : Type} [Fintype ι] (p : ι → ℕ) (hp : ∀ i, (p i).Prime) (t : ℕ) : 0 < Q p t := by
+  unfold Q
+  exact prod_pos fun i _ => prod_pos fun s _ => pow_pos (hp i).pos _
+
+lemma Q_dvd {ι : Type} [Fintype ι] (p : ι → ℕ) (t : ℕ) (i : ι) {s : ℕ} (hs : s ≤ t) :
+    p i ^ (v (p i) s + 1) ∣ Q p t := by
+  unfold Q
+  exact (dvd_prod_of_mem (fun u => p i ^ (v (p i) u + 1)) (mem_range.2 (by omega))).trans
+    (dvd_prod_of_mem _ (mem_univ i))
+
+lemma e_backward (p Y l : ℕ) (hp : p.Prime) (hl : 0 < l) (hY : l < Y)
+    (h : ∀ s, 0 < s → s < l → p ^ (v p s + 1) ∣ Y) :
+    e p Y = e p (Y-l) + (e p (l-1) + v p Y) := by
+  have hstep (r : ℕ) (hr : r < l) : e p (Y-1) = e p (Y-(r+1)) + e p r := by
+    induction r with
+    | zero => simp [e, v]
+    | succ r ih =>
+      have hv : v p (Y-(r+1)) = v p (r+1) := by
+        apply v_eq hp (by omega) (by omega)
+        intro q hq
+        have hy := hq.trans (h (r+1) (by omega) hr)
+        constructor
+        · intro ha
+          have hh := Nat.dvd_sub hy ha
+          rwa [show Y - (Y-(r+1)) = r+1 by omega] at hh
+        · exact Nat.dvd_sub hy
+      rw [ih (by omega), show Y-(r+1) = (Y-(r+1+1))+1 by omega, v_succ, v_succ,
+        show Y-(r+1+1)+1 = Y-(r+1) by omega, hv]
+      ac_rfl
+  have he := hstep (l-1) (by omega)
+  rw [show l-1+1 = l by omega] at he
+  conv_lhs => rw [show Y = (Y-1)+1 by omega, v_succ, he]
+  rw [show Y-1+1 = Y by omega, add_assoc]
+
+lemma v_prod {ι : Type} [Fintype ι] (p : ι → ℕ) (hp : ∀ i, (p i).Prime)
+    (hi : Function.Injective p) (w : ι → ℕ) (i : ι) :
+    v (p i) (∏ j, p j ^ w j) = w i := by
+  rw [v, Nat.factorization_prod_apply (fun j _ => pow_ne_zero _ (hp j).ne_zero)]
+  rw [sum_eq_single i]
+  · exact Nat.factorization_pow_self (hp i)
+  · intro j hj hij
+    rw [(hp j).factorization_pow, Finsupp.single_apply, if_neg (fun h => hij (hi h))]
+  · simp
+
+lemma modular {ι : Type} [Fintype ι] (p : ι → ℕ) (hp : ∀ i, (p i).Prime)
+    (hi : Function.Injective p) (d m : ℕ) (hd : 0 < d) (hm : 0 < m)
+    (a : ι → ZMod m) : ∃ n, 0 < n ∧ d ∣ n ∧ ∀ i, (e (p i) n : ZMod m) = a i := by
   classical
-  let e (p : ↥s) := H * m + (g p).val
-  let d (p : ↥s) := p.val ^ (e p + 1)
-  have hd (p : ↥s) : 0 < d p := pow_pos (hs _ p.property).pos _
-  let r := Nat.chineseRemainderOfFinset (fun p : ↥s => p.val ^ e p) d Finset.univ
-    (fun p _ => (hd p).ne') (by
-      intro p _ q _ hpq
-      exact Nat.Coprime.pow _ _ ((Nat.coprime_primes (hs _ p.property)
-        (hs _ q.property)).2 (fun h => hpq (Subtype.ext h))))
-  let D := ∏ p, d p
-  have hD : 0 < D := Finset.prod_pos (fun p _ => hd p)
-  let t := D * (B + 1) + r.val
-  have ht : B < t := by
-    dsimp [t]
+  have : NeZero m := ⟨hm.ne'⟩
+  let f : ℕ → (ι → ZMod m) := fun n i => (e (p i) n : ZMod m)
+  let S : ℕ → Finset (ι → ZMod m) := fun l => univ.filter (fun x => ∃ n, 0 < n ∧ l ∣ n ∧ f n = x)
+  have memS (l x) : x ∈ S l ↔ ∃ n, 0 < n ∧ l ∣ n ∧ f n = x := by simp [S]
+  have hex : ∃ c, ∃ l, 0 < l ∧ d ∣ l ∧ (S l).card = c := ⟨_, d, hd, dvd_rfl, rfl⟩
+  obtain ⟨l, hl, hdl, hc⟩ := Nat.find_spec hex
+  have stable (L : ℕ) (hL : 0 < L) (h : l ∣ L) : S L = S l := by
+    apply eq_of_subset_of_card_le
+    · intro x hx
+      obtain ⟨n, hn, hLn, rfl⟩ := (memS L x).1 hx
+      exact (memS l _).2 ⟨n, hn, h.trans hLn, rfl⟩
+    · rw [hc]
+      exact Nat.find_min' hex ⟨L, hL, hdl.trans h, rfl⟩
+  have hadd (x y) (hx : x ∈ S l) (hy : y ∈ S l) : x+y ∈ S l := by
+    obtain ⟨t, ht, hlt, rfl⟩ := (memS l y).1 hy
+    let L := l * Q p t
+    have hsub : l ∣ L := dvd_mul_right _ _
+    have hx' : x ∈ S L := by rw [stable L (Nat.mul_pos hl (Q_pos p hp t)) hsub]; exact hx
+    obtain ⟨X, hX, hLX, rfl⟩ := (memS L x).1 hx'
+    refine (memS l _).2 ⟨X+t, by omega, Nat.dvd_add (hsub.trans hLX) hlt, ?_⟩
+    funext i
+    change (e (p i) (X+t) : ZMod m) = (e (p i) X : ZMod m) + (e (p i) t : ZMod m)
+    have hQ : Q p t ∣ X := (dvd_mul_left _ _).trans hLX
+    rw [e_forward _ _ _ (hp i) (fun s _ hs => (Q_dvd p t i hs).trans hQ), Nat.cast_add]
+  let L := l * (2 * Q p l)
+  let w : ι → ℕ := fun i => (a i - ((e (p i) (l-1) : ZMod m) + (v (p i) L : ZMod m))).val
+  let P := ∏ j, p j ^ w j
+  let Y := L * P
+  have hP : 0 < P := prod_pos fun j _ => pow_pos (hp j).pos _
+  have hL : l < L := by
+    have hh := Q_pos p hp l
+    dsimp [L]
     nlinarith
-  have hval (p : ↥s) : padicValNat p.val t = e p := by
-    have hp := hs _ p.property
-    have : Fact (Nat.Prime p.val) := ⟨hp⟩
-    have hdiv : d p ∣ D := Finset.dvd_prod_of_mem d (Finset.mem_univ p)
-    have hc : t ≡ p.val ^ e p [MOD d p] :=
-      ((Nat.ModEq.modulus_mul_add (m := D) (a := B + 1) (b := r.val)).of_dvd hdiv).trans
-        (r.property p (Finset.mem_univ p))
-    have hnd : ¬d p ∣ p.val ^ e p :=
-      Nat.not_dvd_of_pos_of_lt (pow_pos hp.pos _) (Nat.pow_lt_pow_right hp.one_lt (by omega))
-    rw [← padicValNat.prime_pow (p := p.val) (e p)]
-    exact (valuation_congr hp (pow_ne_zero _ hp.ne_zero) (by omega) hc.symm hnd).symm
-  refine ⟨t, ht, fun p => ?_, ?_⟩
-  · have : Fact (Nat.Prime p.val) := ⟨hs _ p.property⟩
-    apply (padicValNat_dvd_iff_le (show t ≠ 0 by omega)).2
-    rw [hval]
-    exact le_trans (Nat.le_mul_of_pos_right H (NeZero.pos m)) (Nat.le_add_right _ _)
-  · funext p
-    simp [valuationResidues, hval, e]
+  have hY : l < Y := hL.trans_le (by dsimp [Y]; exact Nat.le_mul_of_pos_right _ hP)
+  have hlY : l ∣ Y := (dvd_mul_right l _).trans (dvd_mul_right L P)
+  have hQY : Q p l ∣ Y := ((dvd_mul_left (Q p l) 2).trans (dvd_mul_left _ l)).trans (dvd_mul_right L P)
+  have ha : f Y = f (Y-l) + a := by
+    funext i
+    change (e (p i) Y : ZMod m) = (e (p i) (Y-l) : ZMod m) + a i
+    rw [e_backward _ _ _ (hp i) hl hY (fun s _ hs => (Q_dvd p l i hs.le).trans hQY), Nat.cast_add, Nat.cast_add]
+    have hv : v (p i) Y = v (p i) L + w i := by
+      change (L * P).factorization (p i) = _
+      rw [Nat.factorization_mul (by omega : L ≠ 0) hP.ne', Finsupp.add_apply]
+      change v (p i) L + v (p i) P = v (p i) L + w i
+      rw [show v (p i) P = w i from v_prod p hp hi w i]
+    rw [hv, Nat.cast_add]
+    dsimp [w]
+    rw [ZMod.natCast_zmod_val]
+    abel
+  let b := f (Y-l)
+  have hb : b ∈ S l := (memS l _).2 ⟨Y-l, by omega, Nat.dvd_sub hlY dvd_rfl, rfl⟩
+  have hb' : b+a ∈ S l := ha ▸ ((memS l _).2 ⟨Y, by omega, hlY, rfl⟩)
+  let T : ↥(S l) → ↥(S l) := fun x => ⟨b+x, hadd b x hb x.prop⟩
+  have hT : Function.Injective T := by
+    intro x y h
+    apply Subtype.ext
+    exact add_left_cancel (congrArg Subtype.val h)
+  obtain ⟨x, hx⟩ := Finite.surjective_of_injective hT ⟨b+a, hb'⟩
+  have hxa : (x : ι → ZMod m) = a := add_left_cancel (congrArg Subtype.val hx)
+  obtain ⟨n, hn, hln, hfn⟩ := (memS l _).1 x.prop
+  exact ⟨n, hn, hdl.trans hln, fun i => congrFun (hfn.trans hxa) i⟩
 
-
-private lemma lt_prime_pow_self {p : ℕ} (hp : p.Prime) (n : ℕ) : n < p ^ n :=
-  Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_left hp.two_le _)
-
-private lemma repeat_window {s : Finset ℕ} (hs : ∀ p ∈ s, Nat.Prime p)
-    (m A L x : ℕ) (hx : ∀ p : ↥s, p.val ^ (A + L) ∣ x) {j : ℕ} (hj : j ≤ L) :
-    factorialResidues s m (x + A + j) =
-      factorialResidues s m (A + j) + (factorialResidues s m (x + A) - factorialResidues s m A) := by
-  have hsums : (∑ i ∈ Finset.range j, valuationResidues s m (x + A + i + 1)) =
-      ∑ i ∈ Finset.range j, valuationResidues s m (A + i + 1) := by
-    apply Finset.sum_congr rfl
-    intro i hi
-    funext p
-    have hp := hs _ p.property
-    have hlarge : A + i + 1 < p.val ^ (A + L) :=
-      (by have := Finset.mem_range.mp hi; omega : A + i + 1 ≤ A + L).trans_lt
-        (lt_prime_pow_self hp _)
-    have hmod : x + A + i + 1 ≡ A + i + 1 [MOD p.val ^ (A + L)] := by
-      simpa [Nat.add_assoc] using (hx p).modEq_zero_nat.add_right (A + i + 1)
-    unfold valuationResidues
-    rw [valuation_congr hp (by omega) (by omega) hmod.symm
-      (Nat.not_dvd_of_pos_of_lt (by omega) hlarge)]
-  rw [factorialResidues_segment hs m (x + A) j, factorialResidues_segment hs m A j, hsums]
-  abel
-
-/-- Changing the valuations at the pivot changes the sum between the windows by exactly
-the change at that index. The other increments are fixed by congruences. -/
-private lemma pivot_change {s : Finset ℕ} (hs : ∀ p ∈ s, Nat.Prime p)
-    (m A M x x₀ : ℕ) (hAM : A < M)
-    (hx : ∀ p : ↥s, p.val ^ (A + M) ∣ x + M)
-    (hx₀ : ∀ p : ↥s, p.val ^ (A + M) ∣ x₀ + M) :
-    factorialResidues s m (x + A + M) - factorialResidues s m (x + A) =
-      factorialResidues s m (x₀ + A + M) - factorialResidues s m (x₀ + A) +
-        (valuationResidues s m (x + M) - valuationResidues s m (x₀ + M)) := by
-  let pivot := M - (A + 1)
-  have hpivot : A + pivot + 1 = M := by dsimp [pivot]; omega
-  have hpivot_mem : pivot ∈ Finset.range M := by rw [Finset.mem_range]; omega
-  let f (z i : ℕ) := valuationResidues s m (z + A + i + 1)
-  have hsum : (∑ i ∈ (Finset.range M).erase pivot, f x i) =
-      ∑ i ∈ (Finset.range M).erase pivot, f x₀ i := by
-    apply Finset.sum_congr rfl
-    intro i hi
-    have hiNe := (Finset.mem_erase.mp hi).1
-    have hiLt := Finset.mem_range.mp (Finset.mem_erase.mp hi).2
-    funext p
-    have hp := hs _ p.property
-    have hlarge := lt_prime_pow_self hp (A + M)
-    have hm : x + M ≡ x₀ + M [MOD p.val ^ (A + M)] :=
-      (hx p).modEq_zero_nat.trans (hx₀ p).zero_modEq_nat
-    have hmod : x + A + i + 1 ≡ x₀ + A + i + 1 [MOD p.val ^ (A + M)] := by
-      simpa [Nat.add_assoc] using (hm.add_right_cancel' M).add_right (A + i + 1)
-    have hnd : ¬p.val ^ (A + M) ∣ x + A + i + 1 := by
-      intro hd
-      have hc : x + (A + i + 1) ≡ x + M [MOD p.val ^ (A + M)] := by
-        simpa [Nat.add_assoc] using hd.modEq_zero_nat.trans (hx p).zero_modEq_nat
-      have heq := (hc.add_left_cancel' x).eq_of_lt_of_lt
-        (by omega : A + i + 1 < p.val ^ (A + M)) (by omega : M < p.val ^ (A + M))
-      exact hiNe (by omega)
-    change (padicValNat p.val (x + A + i + 1) : ZMod m) =
-      (padicValNat p.val (x₀ + A + i + 1) : ZMod m)
-    rw [valuation_congr hp (by omega) (by omega) hmod hnd]
-  have hpivot_apply (z : ℕ) : f z pivot = valuationResidues s m (z + M) := by
-    simp [f, Nat.add_assoc, ← hpivot]
-  rw [factorialResidues_segment hs m (x + A) M, factorialResidues_segment hs m (x₀ + A) M]
-  change factorialResidues s m (x + A) + (∑ i ∈ Finset.range M, f x i) -
-      factorialResidues s m (x + A) =
-    factorialResidues s m (x₀ + A) + (∑ i ∈ Finset.range M, f x₀ i) -
-      factorialResidues s m (x₀ + A) +
-        (valuationResidues s m (x + M) - valuationResidues s m (x₀ + M))
-  rw [← Finset.sum_erase_add _ (f x) hpivot_mem,
-    ← Finset.sum_erase_add _ (f x₀) hpivot_mem, hsum, hpivot_apply, hpivot_apply]
-  abel
-
-
-/-- Every vector of residues of factorial valuations occurs beyond any prescribed bound.
-The recurrence of finite blocks of valuation differences uses Berend's argument in
-On the parity of exponents in the factorization of n!, Lemma 3 (1997).
-Two copies of a block covering all residues in the tail give translations that
-permute the range. The Chinese remainder theorem controls their difference at the
-index between the two copies. This gives the existence consequence of the joint
-distribution theorem of Berend and Kolesnik (2007) needed here. -/
-private lemma factorialResidues_surjective_tail {s : Finset ℕ} (hs : ∀ p ∈ s, Nat.Prime p)
-    {m : ℕ} [NeZero m] (A : ℕ) (target : ↥s → ZMod m) :
-    ∃ k ≥ A, factorialResidues s m k = target := by
-  classical
-  let G := ↥s → ZMod m
-  let F := factorialResidues s m
-  let S := Finset.univ.filter (fun y : G => ∃ j : ℕ, F (A + j) = y)
-  have memS {y : G} : y ∈ S ↔ ∃ j : ℕ, F (A + j) = y := by simp [S]
-  let index (y : G) := if h : y ∈ S then Classical.choose (memS.mp h) else 0
-  let L := S.sup index
-  have in_window {y : G} (hy : y ∈ S) : ∃ j ≤ L, F (A + j) = y := by
-    refine ⟨index y, Finset.le_sup hy, ?_⟩
-    simpa only [index, dif_pos hy] using Classical.choose_spec (memS.mp hy)
-  have shift (x : ℕ) (hx : ∀ p : ↥s, p.val ^ (A + L) ∣ x) :
-      S.image (fun y => y + (F (x + A) - F A)) = S := by
-    apply Finset.eq_of_subset_of_card_le
-    · intro y hy
-      obtain ⟨z, hz, rfl⟩ := Finset.mem_image.mp hy
-      obtain ⟨j, hj, hEq⟩ := in_window hz
-      refine memS.mpr ⟨x + j, ?_⟩
-      rw [show A + (x + j) = x + A + j by omega, ← hEq]
-      exact repeat_window hs m A L x hx hj
-    · rw [Finset.card_image_of_injective _ (fun _ _ h => add_right_cancel h)]
-  let P := ∏ p : ↥s, p.val ^ (A + L)
-  let M := P * (A + L + 1)
-  have hP : 0 < P := Finset.prod_pos (fun p _ => pow_pos (hs _ p.property).pos _)
-  have hLM : A + L < M := by
-    dsimp [M]
-    nlinarith
-  have hAM : A < M := by omega
-  have hM (p : ↥s) : p.val ^ (A + L) ∣ M :=
-    dvd_mul_of_dvd_left (Finset.dvd_prod_of_mem _ (Finset.mem_univ p)) _
-  have pivot (g : G) : ∃ x : ℕ, (∀ p : ↥s, p.val ^ (A + M) ∣ x + M) ∧
-      valuationResidues s m (x + M) = g := by
-    obtain ⟨t, ht, hd, hv⟩ := exists_valuationResidues hs (A + M) M g
-    refine ⟨t - M, ?_, ?_⟩
-    · simpa only [Nat.sub_add_cancel ht.le] using hd
-    · simpa only [Nat.sub_add_cancel ht.le] using hv
-  obtain ⟨x₀, hx₀, hv₀⟩ := pivot 0
-  let δ := F (x₀ + A + M) - F (x₀ + A)
-  obtain ⟨x, hx, hv⟩ := pivot (target - (F A + δ))
-  have hdiff : F (x + A + M) - F (x + A) = target - F A := by
-    have h := pivot_change hs m A M x x₀ hAM hx hx₀
-    rw [hv, hv₀, sub_zero] at h
-    calc
-      _ = δ + (target - (F A + δ)) := h
-      _ = _ := by abel
-  have hright (p : ↥s) : p.val ^ (A + L) ∣ x + M :=
-    (Nat.pow_dvd_pow _ (by omega : A + L ≤ A + M)).trans (hx p)
-  have hleft (p : ↥s) : p.val ^ (A + L) ∣ x := by
-    simpa using Nat.dvd_sub (hright p) (hM p)
-  have hFA : F A ∈ S := memS.mpr ⟨0, by simp⟩
-  have hFA_image : F A ∈ S.image (fun y => y + (F (x + A) - F A)) := by
-    rw [shift x hleft]
-    exact hFA
-  obtain ⟨y, hy, hleft_eq⟩ := Finset.mem_image.mp hFA_image
-  have htarget_eq : y + (F (x + M + A) - F A) = target := by
-    have hindex : x + M + A = x + A + M := by omega
-    rw [hindex]
-    calc
-      y + (F (x + A + M) - F A) =
-          (y + (F (x + A) - F A)) + (F (x + A + M) - F (x + A)) := by abel
-      _ = target := by rw [hleft_eq, hdiff]; abel
-  have htarget_image : target ∈ S.image (fun y => y + (F (x + M + A) - F A)) :=
-    Finset.mem_image.mpr ⟨y, hy, htarget_eq⟩
-  rw [shift (x + M) hright] at htarget_image
-  obtain ⟨j, hj⟩ := memS.mp htarget_image
-  exact ⟨A + j, Nat.le_add_right _ _, hj⟩
 
 
 open OMA.S_oeis_a240905
 
-private lemma exists_minFD_of_isFD {t : ℕ} (ht : IsFD t) :
-    ∃ k : ℕ, minFD k.factorial = t := by
+/-- Force one exponent of exact 2-adic order j. At every other competing
+prime the exponent is zero modulo a common, larger power of two. -/
+lemma realize {t : ℕ} (ht : IsFD t) : ∃ k : ℕ, minFD k.factorial = t := by
   classical
   obtain ⟨p, j, hp, rfl⟩ := ht
-  let e := 2 ^ j
-  let t := p ^ e
-  change ∃ k : ℕ, minFD k.factorial = t
-  let s := (Finset.range (t + 1)).filter Nat.Prime
-  let m := 2 ^ (t + 1)
-  have : NeZero m := ⟨Nat.ne_of_gt (Nat.two_pow_pos _)⟩
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have memS {q : ℕ} : q ∈ s ↔ Nat.Prime q ∧ q ≤ t := by
-    simp [s, and_comm]
-  have hs : ∀ q ∈ s, Nat.Prime q := fun _ hq => (memS.mp hq).1
+  let t := p ^ (2 ^ j)
   have hpt : p ≤ t := Nat.le_pow (Nat.two_pow_pos _)
-  have hj : j < t := Nat.lt_two_pow_self.trans (lt_prime_pow_self hp e)
-  let target (q : ↥s) : ZMod m := if q.val = p then (e : ZMod m) else 0
-  obtain ⟨k, hk, hpattern⟩ := factorialResidues_surjective_tail hs t target
-  have exponent_pos {q : ℕ} (hq : Nat.Prime q) (hqt : q ≤ t) :
-      0 < padicValNat q k.factorial := by
-    have : Fact (Nat.Prime q) := ⟨hq⟩
-    exact one_le_padicValNat_of_dvd (Nat.factorial_ne_zero _) (hq.dvd_factorial.mpr (hqt.trans hk))
-  have hcongr : padicValNat p k.factorial ≡ e [MOD m] := by
-    apply (ZMod.natCast_eq_natCast_iff _ _ _).mp
-    simpa [factorialResidues, target] using congrFun hpattern ⟨p, memS.mpr ⟨hp, hpt⟩⟩
-  have he_lt : e < m := Nat.pow_lt_pow_right (by decide : 1 < 2) (by omega : j < t + 1)
-  have heval : padicValNat 2 (padicValNat p k.factorial) = j := by
-    rw [← valuation_congr Nat.prime_two (Nat.ne_of_gt (Nat.two_pow_pos j))
-      (exponent_pos hp hpt).ne' hcongr.symm (Nat.not_dvd_of_pos_of_lt (Nat.two_pow_pos j) he_lt)]
-    exact padicValNat.prime_pow j
-  let f (q : ℕ) := q ^ (2 ^ (padicValNat 2 (padicValNat q k.factorial)))
-  have hfp : f p = t := by simp [f, heval, t, e]
+  have jt : j < t := Nat.lt_two_pow_self.trans (Nat.lt_pow_self hp.one_lt)
+  let s := (range (t + 1)).filter Nat.Prime
+  let a (i : ↥s) : ZMod (2 ^ t) := if i.val = p then ↑(2 ^ j : ℕ) else 0
+  have prime (i : ↥s) := (mem_filter.mp i.property).2
+  obtain ⟨k, hk, div, vals⟩ := modular (fun i : ↥s => i.val) prime Subtype.val_injective
+    t (2 ^ t) (hp.pos.trans_le hpt) (Nat.two_pow_pos _) a
+  have bound := Nat.le_of_dvd hk div
+  have residue (q : ℕ) (hq : q.Prime) (small : q ≤ t) :
+      (padicValNat q k.factorial : ZMod (2 ^ t)) = if q = p then ↑(2 ^ j : ℕ) else 0 := by
+    simpa only [a, e, v, Nat.factorization_def _ hq] using
+      vals ⟨q, mem_filter.mpr ⟨mem_range.mpr (Nat.lt_succ_of_le small), hq⟩⟩
+  have pos {q : ℕ} (hq : q.Prime) (le : q ≤ t) : 0 < padicValNat q k.factorial := by
+    have : Fact q.Prime := ⟨hq⟩
+    exact one_le_padicValNat_of_dvd (Nat.factorial_ne_zero _) (hq.dvd_factorial.mpr (le.trans bound))
+  have exactOrder : padicValNat 2 (padicValNat p k.factorial) = j := by
+    have he := residue p hp hpt
+    rw [if_pos rfl] at he
+    have hm := (ZMod.natCast_eq_natCast_iff ..).mp he
+    have hv : v 2 (2 ^ j) = j := Nat.factorization_pow_self Nat.prime_two
+    rw [← Nat.factorization_def _ Nat.prime_two, ← hv]
+    apply v_eq Nat.prime_two (pos hp hpt).ne' (Nat.two_pow_pos _).ne'
+    intro d hd
+    rw [hv] at hd
+    have eq := hm.of_dvd (hd.trans (Nat.pow_dvd_pow 2 jt))
+    rw [← Nat.modEq_zero_iff_dvd, ← Nat.modEq_zero_iff_dvd]
+    exact ⟨eq.symm.trans, eq.trans⟩
+  let f (q : ℕ) := q ^ (2 ^ padicValNat 2 (padicValNat q k.factorial))
   refine ⟨k, ?_⟩
   change sInf (f '' (k.factorial.primeFactors : Set ℕ)) = t
   apply IsLeast.csInf_eq
-  constructor
-  · exact ⟨p, Finset.mem_coe.mpr (Nat.mem_primeFactors.mpr
-      ⟨hp, hp.dvd_factorial.mpr (hpt.trans hk), Nat.factorial_ne_zero _⟩), hfp⟩
-  · rintro _ ⟨q, hq, rfl⟩
-    have hprime := (Nat.mem_primeFactors.mp (Finset.mem_coe.mp hq)).1
-    by_cases hqp : q = p
-    · rw [hqp, hfp]
-    by_cases hqt : q ≤ t
-    · have hzero : (padicValNat q k.factorial : ZMod m) = (0 : ℕ) := by
-        simpa [factorialResidues, target, hqp] using
-          congrFun hpattern ⟨q, memS.mpr ⟨hprime, hqt⟩⟩
-      have hdvd : m ∣ padicValNat q k.factorial :=
-        Nat.modEq_zero_iff_dvd.mp ((ZMod.natCast_eq_natCast_iff _ _ _).mp hzero)
-      have hlarge : t + 1 ≤ padicValNat 2 (padicValNat q k.factorial) :=
-        (padicValNat_dvd_iff_le (exponent_pos hprime hqt).ne').mp hdvd
-      calc
-        t ≤ 2 ^ (t + 1) := (Nat.le_succ t).trans (Nat.lt_two_pow_self.le)
-        _ ≤ 2 ^ padicValNat 2 (padicValNat q k.factorial) :=
-          Nat.pow_le_pow_right (by decide) hlarge
-        _ ≤ f q := (lt_prime_pow_self hprime _).le
-    · exact (le_of_not_ge hqt).trans (Nat.le_pow (Nat.two_pow_pos _))
+  have hit : f p = t := by simp [f, exactOrder, t]
+  refine ⟨⟨p, Nat.mem_primeFactors.mpr ⟨hp, hp.dvd_factorial.mpr (hpt.trans bound),
+    Nat.factorial_ne_zero _⟩, hit⟩, ?_⟩
+  rintro _ ⟨q, hq, rfl⟩
+  have pr := Nat.prime_of_mem_primeFactors hq
+  by_cases small : q ≤ t
+  · by_cases eq : q = p
+    · exact eq ▸ hit.ge
+    have zero := residue q pr small
+    rw [if_neg eq] at zero
+    have big := (padicValNat_dvd_iff_le (pos pr small).ne').mp
+      ((ZMod.natCast_eq_zero_iff ..).mp zero)
+    exact le_trans (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) big))
+      (Nat.lt_pow_self pr.one_lt).le
+  · exact (le_of_not_ge small).trans (Nat.le_pow (Nat.two_pow_pos _))
 
-private lemma isFD_nth (i : ℕ) : IsFD (Nat.nth IsFD i) := by
-  apply Nat.nth_mem_of_infinite
-  exact Nat.infinite_setOfPred_prime.mono (fun p hp => ⟨p, 0, hp, by simp⟩)
-
-end Proof_S_oeis_a240905
+end OMA240669
 
 theorem OMA.solution : type_of% @OMA.S_oeis_a240905.main := by
   intro n _
-  exact Proof_S_oeis_a240905.exists_minFD_of_isFD (Proof_S_oeis_a240905.isFD_nth (n - 1))
+  apply OMA240669.realize
+  apply Nat.nth_mem_of_infinite
+  exact Nat.infinite_setOfPred_prime.mono fun p hp => ⟨p, 0, hp, by simp⟩
