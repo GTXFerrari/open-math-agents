@@ -1,4 +1,7 @@
 import OMAStatements.S_oeis_a191998
+-- Original proof by @bufoproover (PR #187814). Shortened by @GTXFerrari.
+-- Bound the alternating logarithm sum by convergence, then reindex the
+-- divisor sum with explicit mutually inverse maps on the two sigma types.
 
 open scoped Topology BigOperators
 open Filter Finset ArithmeticFunction OMA.S_oeis_a191998
@@ -81,85 +84,58 @@ lemma harmonic_error (N : ℕ) :
   exact inv_anti₀ (by positivity) (by exact_mod_cast (show N+1 ≤ 2*((N+1)/2)+1 by omega))
 
 lemma log_bounded : ∃ M : ℝ, ∀ N : ℕ, |∑ n ∈ Icc 1 N, u n * Real.log n| ≤ M := by
-  have h0 : (fun n : ℕ => u n * Real.log n) 0 = 0 := by simp [u]
-  simp_rw [← sum_range_eq (fun n : ℕ => u n * Real.log n) h0]
-  have he (n : ℕ) : u n * Real.log n = chi n * (Real.log n / n) := by unfold u; rw [div_eq_mul_inv]; ring
+  let g (k : ℕ) := 2*((k : ℝ)+1)+1
+  have hg (k : ℕ) : Real.exp 1 ≤ g k := by
+    unfold g
+    linarith [Real.exp_one_lt_d9, Nat.cast_nonneg (α := ℝ) k]
+  have gt : Tendsto g atTop atTop := by
+    refine tendsto_atTop_mono (fun k => ?_) tendsto_natCast_atTop_atTop
+    unfold g
+    linarith [Nat.cast_nonneg (α := ℝ) k]
+  let f := fun k => Real.log (g k) / g k
+  have ha : Antitone f := fun i j h =>
+    Real.log_div_self_antitoneOn (hg i) (hg j) (by unfold g; gcongr)
+  obtain ⟨l, h⟩ := ha.tendsto_alternating_series_of_tendsto_zero
+    (Real.isLittleO_log_id_atTop.tendsto_div_nhds_zero.comp gt)
+  obtain ⟨M, hM⟩ := h.abs.bddAbove_range
+  refine ⟨M, fun N => ?_⟩
+  have he (n : ℕ) : u n * Real.log n = chi n * (Real.log n / n) := by
+    unfold u
+    rw [div_eq_mul_inv]
+    ring
+  rw [← sum_range_eq (fun n : ℕ => u n * Real.log n) (by simp [u])]
   simp_rw [he, alt_sum]
-  let f : ℕ → ℝ := fun k => Real.log (2*(k+1)+1 : ℝ) / (2*(k+1)+1 : ℝ)
-  have ha : Antitone f := by
-    intro a b hab
-    have hexp : Real.exp 1 < 3 := Real.exp_one_lt_d9.trans (by norm_num)
-    have hab' : (a : ℝ) ≤ b := by exact_mod_cast hab
-    apply Real.log_div_self_antitoneOn
-    · change Real.exp 1 ≤ 2*((a : ℝ)+1)+1
-      linarith [Nat.cast_nonneg (α := ℝ) a]
-    · change Real.exp 1 ≤ 2*((b : ℝ)+1)+1
-      linarith [Nat.cast_nonneg (α := ℝ) b]
-    · change 2*((a : ℝ)+1)+1 ≤ 2*((b : ℝ)+1)+1
-      linarith
-  have ht : Tendsto f atTop (𝓝 0) := by
-    have hh : Tendsto (fun x : ℝ => Real.log x / x) atTop (𝓝 0) := by
-      simpa using Real.tendsto_pow_log_div_mul_add_atTop 1 0 1 one_ne_zero
-    have harg : Tendsto (fun k : ℕ => (2*(k+1)+1 : ℝ)) atTop atTop := by
-      refine tendsto_atTop_mono (fun k => ?_) tendsto_natCast_atTop_atTop
-      change (k : ℝ) ≤ 2*((k : ℝ)+1)+1
-      linarith [Nat.cast_nonneg (α := ℝ) k]
-    exact hh.comp harg
-  obtain ⟨l, hl⟩ := ha.tendsto_alternating_series_of_tendsto_zero ht
-  refine ⟨|l| + f 0, fun N => ?_⟩
-  let g : ℕ → ℝ := fun k => (-1 : ℝ)^k * (Real.log ((2*k+1:ℕ):ℝ) / ((2*k+1:ℕ):ℝ))
-  change |∑ k ∈ range ((N+1)/2), g k| ≤ _
-  have hg : g 0 = 0 := by simp [g]
+  have bound (k : ℕ) : |∑ i ∈ range k, (-1 : ℝ)^i * f i| ≤ M :=
+    hM (Set.mem_range_self k)
   cases (N+1)/2 with
-  | zero =>
-    simp only [range_zero, sum_empty, abs_zero]
-    exact add_nonneg (abs_nonneg _) (by dsimp [f]; positivity)
-  | succ K =>
-    rw [sum_range_succ', hg, add_zero]
-    have he' : (∑ k ∈ range K, g (k+1)) = -(∑ k ∈ range K, (-1 : ℝ)^k * f k) := by
-      rw [← sum_neg_distrib]
-      apply sum_congr rfl
-      intro k hk
-      simp [g, f, pow_succ, Nat.cast_add, Nat.cast_mul]
-    rw [he', abs_neg]
-    have h := (alt_error hl ha K).trans (ha (Nat.zero_le K))
-    have h' := abs_add_le ((∑ k ∈ range K, (-1 : ℝ)^k * f k) - l) l
-    rw [sub_add_cancel] at h'
-    linarith
+  | zero => simpa using bound 0
+  | succ k =>
+    rw [sum_range_succ']
+    simpa [f, g, pow_succ, sum_neg_distrib] using bound k
 
 lemma reindex (N : ℕ) (f : ℕ → ℕ → ℝ) :
     (∑ n ∈ Icc 1 N, ∑ ab ∈ n.divisorsAntidiagonal, f ab.1 ab.2) =
     ∑ a ∈ Icc 1 N, ∑ b ∈ Icc 1 (N / a), f a b := by
-  classical
   rw [sum_sigma' (Icc 1 N) Nat.divisorsAntidiagonal (fun _ ab => f ab.1 ab.2),
     sum_sigma' (Icc 1 N) (fun a => Icc 1 (N/a)) f]
-  apply sum_bij (fun x _ => (⟨x.2.1, x.2.2⟩ : Sigma fun _ : ℕ => ℕ))
-  · intro ⟨n, a, b⟩ hx
+  refine sum_bij' (fun x _ => ⟨x.2.1,x.2.2⟩) (fun x _ => ⟨x.1*x.2,x.1,x.2⟩) ?_ ?_ ?_ (by intros; rfl) (by intros; rfl)
+  · rintro ⟨n,a,b⟩ hx
     simp only [mem_sigma, mem_Icc, Nat.mem_divisorsAntidiagonal] at hx ⊢
-    obtain ⟨⟨hn, hnN⟩, hab, _⟩ := hx
-    have ha : 0 < a := by by_contra! hh; simp [show a = 0 by omega] at hab; omega
-    have hb : 0 < b := by by_contra! hh; simp [show b = 0 by omega] at hab; omega
-    refine ⟨⟨ha, ?_⟩, hb, (Nat.le_div_iff_mul_le ha).2 ?_⟩
-    · nlinarith
-    · simpa [mul_comm, hab] using hnN
-  · intro ⟨n,a,b⟩ hx ⟨m,c,d⟩ hy h
-    simp only [mem_sigma, Nat.mem_divisorsAntidiagonal] at hx hy
-    have h₁ := congrArg Sigma.fst h
-    have h₂ := congrArg (fun x : Sigma fun _ : ℕ => ℕ => x.2) h
-    dsimp at h₁ h₂
-    subst c
-    subst d
-    have : n = m := hx.2.1.symm.trans hy.2.1
-    subst m
-    rfl
-  · intro ⟨a,b⟩ hx
+    obtain ⟨⟨hn,hN⟩,rfl,_⟩ := hx
+    obtain ⟨ha,hb⟩ := mul_ne_zero_iff.mp (show 0 < a*b from hn).ne'
+    have ha := Nat.pos_of_ne_zero ha
+    have hb := Nat.pos_of_ne_zero hb
+    exact ⟨⟨ha, (Nat.le_mul_of_pos_right _ hb).trans hN⟩,
+      hb, (Nat.le_div_iff_mul_le ha).mpr (by rwa [mul_comm])⟩
+  · rintro ⟨a,b⟩ hx
     simp only [mem_sigma, mem_Icc] at hx
-    obtain ⟨⟨ha, _⟩, hb, hbN⟩ := hx
-    refine ⟨⟨a*b, a,b⟩, ?_, rfl⟩
+    obtain ⟨⟨ha,_⟩,hb,h⟩ := hx
+    have hp := Nat.mul_pos ha hb
     simp only [mem_sigma, mem_Icc, Nat.mem_divisorsAntidiagonal]
-    have hp : 0 < a*b := Nat.mul_pos ha hb
-    exact ⟨⟨hp, by simpa [mul_comm] using (Nat.le_div_iff_mul_le ha).1 hbN⟩, trivial, hp.ne'⟩
-  · intros
+    exact ⟨⟨hp, by rw [mul_comm]; exact (Nat.le_div_iff_mul_le ha).mp h⟩, trivial, hp.ne'⟩
+  · rintro ⟨n,a,b⟩ hx
+    have e : a*b = n := (Nat.mem_divisorsAntidiagonal.mp (mem_sigma.mp hx).2).1
+    subst n
     rfl
 
 lemma conv_identity (N : ℕ) :
@@ -206,13 +182,8 @@ lemma convolution_bound : ∃ M : ℝ, ∀ N : ℕ, |∑ n ∈ range N, u n * vo
       refine (mul_le_mul hv hb (abs_nonneg _) (by positivity)).trans_eq ?_
       field_simp
     have hs : (∑ a ∈ Icc 1 N, vonMangoldt a) ≤ K * N := by
-      have he : Icc 0 N = insert 0 (Icc 1 N) := by
-        ext i
-        simp only [mem_Icc, mem_insert]
-        omega
-      have ht := Chebyshev.psi_le_const_mul_self (x := (N : ℝ)) hn.le
-      rw [Chebyshev.psi_eq_sum_Icc, Nat.floor_natCast, he, sum_insert (by simp), ArithmeticFunction.map_zero, zero_add] at ht
-      exact ht
+      simpa only [Chebyshev.psi, Nat.floor_natCast, show Ioc 0 N = Icc 1 N by ext; simp; omega]
+        using Chebyshev.psi_le_const_mul_self (x := (N : ℝ)) hn.le
     calc
       _ ≤ ∑ a ∈ Icc 1 N, |v a * (H (N/a) - c)| := abs_sum_le_sum_abs _ _
       _ ≤ ∑ a ∈ Icc 1 N, vonMangoldt a / (N : ℝ) := sum_le_sum hpoint
@@ -238,14 +209,10 @@ lemma convolution_bound : ∃ M : ℝ, ∀ N : ℕ, |∑ n ∈ range N, u n * vo
     exact (congrArg abs (sum_range_eq v (by simp [v]) N)).le.trans (hbound N)
 
 lemma nonprime_sum : Summable (fun n : ℕ => (if n.Prime then 0 else vonMangoldt n) / (n : ℝ)) := by
-  convert vonMangoldt.summable_residueClass_non_primes_div (0 : ZMod 1) using 1
-  ext n
-  have h : (n : ZMod 1) = 0 := Subsingleton.elim _ _
-  by_cases hp : n.Prime <;> simp [hp, vonMangoldt.residueClass, h]
+  refine (vonMangoldt.summable_residueClass_non_primes_div (0 : ZMod 1)).congr fun n => ?_
+  simp [vonMangoldt.residueClass, Subsingleton.elim (n : ZMod 1) 0]
 
-lemma primes_filter (N : ℕ) : Nat.primesLE N = (range (N+1)).filter Nat.Prime := by
-  ext i
-  simp [Nat.mem_primesLE]
+lemma primes_filter (N : ℕ) : Nat.primesLE N = (range (N+1)).filter Nat.Prime := rfl
 
 lemma prime_convergence :
     ∃ L : ℝ, Tendsto (fun N : ℕ => ∑ p ∈ Nat.primesLE N, u p) atTop (𝓝 L) := by
@@ -322,7 +289,7 @@ lemma log_factor (p : ℕ) (hp : p.Prime) : 0 < 1-x p ∧ |Real.log (1-x p) + u 
     have he : u p - x p = -(chi p) / ((p : ℝ)*((p : ℝ)-1)) := by
       unfold u x
       field_simp
-      <;> ring
+      ring
     rw [he, abs_div, abs_neg, abs_of_pos (mul_pos hp0 hd)]
     rw [div_le_div_iff₀ (mul_pos hp0 hd) (by positivity)]
     have hb := mul_le_mul_of_nonneg_right (chi_bound p) (sq_nonneg (p : ℝ))

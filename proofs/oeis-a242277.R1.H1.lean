@@ -6,10 +6,12 @@ import OMAReductions.R_oeis_a242277_R1
 Proves `OMA.R_oeis_a242277_R1.H1`: for every `1 < n ≤ 3000`, there exist `k > 0` and
 `g = ∑ i ∈ Finset.Icc 1 k, pr i < pr n` such that `orderOf ((g : ℕ) : ZMod (pr n)) = pr n - 1`.
 We verify that the first 22 prime prefix sums suffice for all primes `pr 2 = 3` through
-`pr 3000 = 27449` by scanning `[0, 27500)` in 55 blocks of 500 with a verified primality
+`pr 3000 = 27449` by scanning `[0, 27648)` in 9 blocks of 3072 with a verified primality
 checker and verified primitive-root order tester.
 -/
 
+-- Original proof by @Salofe, shortened by @GTXFerrari.
+-- Source: https://github.com/lefttosolve2/open-math-agents/pull/245248
 namespace OEISA242277H1Proof
 
 open OMA.S_oeis_a242277
@@ -614,10 +616,6 @@ private lemma runPow2_eq : ∀ k m cnt, runPow2 k m cnt = runBlock m (2 ^ k) cnt
     rw [hpow]
     exact (runBlock_add m (2 ^ k) (2 ^ k) cnt).symm
 
-private lemma runBlock_of_512 {m c0 c1 : ℕ} (h : runPow2 9 m c0 = (true, c1)) :
-    runBlock m 512 c0 = (true, c1) := by
-  simpa [runPow2_eq] using h
-
 private lemma runBlock_chain {m len1 len2 c0 c1 c2 : ℕ}
     (h1 : runBlock m len1 c0 = (true, c1))
     (h2 : runBlock (m + len1) len2 c1 = (true, c2)) :
@@ -627,115 +625,42 @@ private lemma runBlock_chain {m len1 len2 c0 c1 c2 : ℕ}
   rw [h, h1]
   simpa using h2
 
-private lemma chunk_00 : runBlock 0 512 0 = (true, 97) := runBlock_of_512 (by decide)
-private lemma chunk_01 : runBlock 512 512 97 = (true, 172) := runBlock_of_512 (by decide)
-private lemma chunk_02 : runBlock 1024 512 172 = (true, 242) := runBlock_of_512 (by decide)
-private lemma chunk_03 : runBlock 1536 512 242 = (true, 309) := runBlock_of_512 (by decide)
-private lemma chunk_04 : runBlock 2048 512 309 = (true, 375) := runBlock_of_512 (by decide)
-private lemma chunk_05 : runBlock 2560 512 375 = (true, 439) := runBlock_of_512 (by decide)
-private lemma chunk_06 : runBlock 3072 512 439 = (true, 502) := runBlock_of_512 (by decide)
-private lemma chunk_07 : runBlock 3584 512 502 = (true, 564) := runBlock_of_512 (by decide)
-private lemma chunk_08 : runBlock 4096 512 564 = (true, 623) := runBlock_of_512 (by decide)
-private lemma chunk_09 : runBlock 4608 512 623 = (true, 685) := runBlock_of_512 (by decide)
-private lemma chunk_10 : runBlock 5120 512 685 = (true, 739) := runBlock_of_512 (by decide)
-private lemma chunk_11 : runBlock 5632 512 739 = (true, 801) := runBlock_of_512 (by decide)
-private lemma chunk_12 : runBlock 6144 512 801 = (true, 857) := runBlock_of_512 (by decide)
-private lemma chunk_13 : runBlock 6656 512 857 = (true, 916) := runBlock_of_512 (by decide)
-private lemma chunk_14 : runBlock 7168 512 916 = (true, 973) := runBlock_of_512 (by decide)
-private lemma chunk_15 : runBlock 7680 512 973 = (true, 1028) := runBlock_of_512 (by decide)
-private lemma chunk_16 : runBlock 8192 512 1028 = (true, 1084) := runBlock_of_512 (by decide)
-private lemma chunk_17 : runBlock 8704 512 1084 = (true, 1142) := runBlock_of_512 (by decide)
-private lemma chunk_18 : runBlock 9216 512 1142 = (true, 1199) := runBlock_of_512 (by decide)
-private lemma chunk_19 : runBlock 9728 512 1199 = (true, 1254) := runBlock_of_512 (by decide)
-private lemma chunk_20 : runBlock 10240 512 1254 = (true, 1310) := runBlock_of_512 (by decide)
-private lemma chunk_21 : runBlock 10752 512 1310 = (true, 1362) := runBlock_of_512 (by decide)
-private lemma chunk_22 : runBlock 11264 512 1362 = (true, 1409) := runBlock_of_512 (by decide)
-private lemma chunk_23 : runBlock 11776 512 1409 = (true, 1469) := runBlock_of_512 (by decide)
-private lemma chunk_24 : runBlock 12288 512 1469 = (true, 1526) := runBlock_of_512 (by decide)
-private lemma chunk_25 : runBlock 12800 512 1526 = (true, 1580) := runBlock_of_512 (by decide)
-private lemma chunk_26 : runBlock 13312 512 1580 = (true, 1633) := runBlock_of_512 (by decide)
-private lemma chunk_27 : runBlock 13824 512 1633 = (true, 1681) := runBlock_of_512 (by decide)
-private lemma chunk_28 : runBlock 14336 512 1681 = (true, 1739) := runBlock_of_512 (by decide)
-private lemma chunk_29 : runBlock 14848 512 1739 = (true, 1794) := runBlock_of_512 (by decide)
-private lemma chunk_30 : runBlock 15360 512 1794 = (true, 1848) := runBlock_of_512 (by decide)
-private lemma chunk_31 : runBlock 15872 512 1848 = (true, 1900) := runBlock_of_512 (by decide)
-private lemma chunk_32 : runBlock 16384 512 1900 = (true, 1948) := runBlock_of_512 (by decide)
-private lemma chunk_33 : runBlock 16896 512 1948 = (true, 2002) := runBlock_of_512 (by decide)
-private lemma chunk_34 : runBlock 17408 512 2002 = (true, 2053) := runBlock_of_512 (by decide)
-private lemma chunk_35 : runBlock 17920 512 2053 = (true, 2110) := runBlock_of_512 (by decide)
-private lemma chunk_36 : runBlock 18432 512 2110 = (true, 2154) := runBlock_of_512 (by decide)
-private lemma chunk_37 : runBlock 18944 512 2154 = (true, 2205) := runBlock_of_512 (by decide)
-private lemma chunk_38 : runBlock 19456 512 2205 = (true, 2257) := runBlock_of_512 (by decide)
-private lemma chunk_39 : runBlock 19968 512 2257 = (true, 2312) := runBlock_of_512 (by decide)
-private lemma chunk_40 : runBlock 20480 512 2312 = (true, 2360) := runBlock_of_512 (by decide)
-private lemma chunk_41 : runBlock 20992 512 2360 = (true, 2413) := runBlock_of_512 (by decide)
-private lemma chunk_42 : runBlock 21504 512 2413 = (true, 2466) := runBlock_of_512 (by decide)
-private lemma chunk_43 : runBlock 22016 512 2466 = (true, 2517) := runBlock_of_512 (by decide)
-private lemma chunk_44 : runBlock 22528 512 2517 = (true, 2571) := runBlock_of_512 (by decide)
-private lemma chunk_45 : runBlock 23040 512 2571 = (true, 2618) := runBlock_of_512 (by decide)
-private lemma chunk_46 : runBlock 23552 512 2618 = (true, 2676) := runBlock_of_512 (by decide)
-private lemma chunk_47 : runBlock 24064 512 2676 = (true, 2725) := runBlock_of_512 (by decide)
-private lemma chunk_48 : runBlock 24576 512 2725 = (true, 2769) := runBlock_of_512 (by decide)
-private lemma chunk_49 : runBlock 25088 512 2769 = (true, 2818) := runBlock_of_512 (by decide)
-private lemma chunk_50 : runBlock 25600 512 2818 = (true, 2870) := runBlock_of_512 (by decide)
-private lemma chunk_51 : runBlock 26112 512 2870 = (true, 2918) := runBlock_of_512 (by decide)
-private lemma chunk_52 : runBlock 26624 512 2918 = (true, 2975) := runBlock_of_512 (by decide)
-private lemma chunk_53 : runBlock 27136 512 2975 = (true, 3016) := runBlock_of_512 (by decide)
+-- Join the two balanced scans at the intermediate prime count. The applications below
+-- keep the kernel computations independent and use ordinary decidable equality.
+private lemma certify {m a c : ℕ} (b : ℕ)
+    (first : runPow2 11 m a = (true, b))
+    (second : runPow2 10 (m + 2048) b = (true, c)) :
+    runBlock m 3072 a = (true, c) := by
+  rw [runPow2_eq] at first second
+  exact runBlock_chain first second
+
+private lemma chunk_0 : runBlock 0 3072 0 = (true, 439) :=
+  certify 309 (by decide) (by decide)
+private lemma chunk_1 : runBlock 3072 3072 439 = (true, 801) :=
+  certify 685 (by decide) (by decide)
+private lemma chunk_2 : runBlock 6144 3072 801 = (true, 1142) :=
+  certify 1028 (by decide) (by decide)
+private lemma chunk_3 : runBlock 9216 3072 1142 = (true, 1469) :=
+  certify 1362 (by decide) (by decide)
+private lemma chunk_4 : runBlock 12288 3072 1469 = (true, 1794) :=
+  certify 1681 (by decide) (by decide)
+private lemma chunk_5 : runBlock 15360 3072 1794 = (true, 2110) :=
+  certify 2002 (by decide) (by decide)
+private lemma chunk_6 : runBlock 18432 3072 2110 = (true, 2413) :=
+  certify 2312 (by decide) (by decide)
+private lemma chunk_7 : runBlock 21504 3072 2413 = (true, 2725) :=
+  certify 2618 (by decide) (by decide)
+private lemma chunk_8 : runBlock 24576 3072 2725 = (true, 3016) :=
+  certify 2918 (by decide) (by decide)
 
 private lemma runAll_27648 : runBlock 0 27648 0 = (true, 3016) := by
-  have h := runBlock_chain chunk_00 chunk_01
-  have h := runBlock_chain h chunk_02
-  have h := runBlock_chain h chunk_03
-  have h := runBlock_chain h chunk_04
-  have h := runBlock_chain h chunk_05
-  have h := runBlock_chain h chunk_06
-  have h := runBlock_chain h chunk_07
-  have h := runBlock_chain h chunk_08
-  have h := runBlock_chain h chunk_09
-  have h := runBlock_chain h chunk_10
-  have h := runBlock_chain h chunk_11
-  have h := runBlock_chain h chunk_12
-  have h := runBlock_chain h chunk_13
-  have h := runBlock_chain h chunk_14
-  have h := runBlock_chain h chunk_15
-  have h := runBlock_chain h chunk_16
-  have h := runBlock_chain h chunk_17
-  have h := runBlock_chain h chunk_18
-  have h := runBlock_chain h chunk_19
-  have h := runBlock_chain h chunk_20
-  have h := runBlock_chain h chunk_21
-  have h := runBlock_chain h chunk_22
-  have h := runBlock_chain h chunk_23
-  have h := runBlock_chain h chunk_24
-  have h := runBlock_chain h chunk_25
-  have h := runBlock_chain h chunk_26
-  have h := runBlock_chain h chunk_27
-  have h := runBlock_chain h chunk_28
-  have h := runBlock_chain h chunk_29
-  have h := runBlock_chain h chunk_30
-  have h := runBlock_chain h chunk_31
-  have h := runBlock_chain h chunk_32
-  have h := runBlock_chain h chunk_33
-  have h := runBlock_chain h chunk_34
-  have h := runBlock_chain h chunk_35
-  have h := runBlock_chain h chunk_36
-  have h := runBlock_chain h chunk_37
-  have h := runBlock_chain h chunk_38
-  have h := runBlock_chain h chunk_39
-  have h := runBlock_chain h chunk_40
-  have h := runBlock_chain h chunk_41
-  have h := runBlock_chain h chunk_42
-  have h := runBlock_chain h chunk_43
-  have h := runBlock_chain h chunk_44
-  have h := runBlock_chain h chunk_45
-  have h := runBlock_chain h chunk_46
-  have h := runBlock_chain h chunk_47
-  have h := runBlock_chain h chunk_48
-  have h := runBlock_chain h chunk_49
-  have h := runBlock_chain h chunk_50
-  have h := runBlock_chain h chunk_51
-  have h := runBlock_chain h chunk_52
-  have h := runBlock_chain h chunk_53
+  have b1 := runBlock_chain chunk_0 chunk_1
+  have b2 := runBlock_chain b1 chunk_2
+  have b3 := runBlock_chain chunk_3 chunk_4
+  have b4 := runBlock_chain b3 chunk_5
+  have b5 := runBlock_chain chunk_6 chunk_7
+  have b6 := runBlock_chain b5 chunk_8
+  have h := runBlock_chain (runBlock_chain b2 b4) b6
   exact h
 
 private lemma primSums_pos : ∀ x ∈ primSums, 0 < x.2 := by decide
